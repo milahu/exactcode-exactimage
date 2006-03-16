@@ -1,8 +1,17 @@
+#include "ImageLoader.hh"
 
-unsigned char*
-read_JPEG_file (const char* filename, int* w, int* h, int* bps, int* spp,
-                int* xres, int* yres);
+class JPEGLoader : public ImageLoader {
+public:
+  
+  JPEGLoader () { registerLoader ("jpg", this); };
+  virtual ~JPEGLoader () { unregisterLoader (this); };
 
-void
-write_JPEG_file (const char* file, unsigned char* data, int w, int h, int bps, int spp,
-                 int xres, int yres);
+  virtual 
+  unsigned char*
+  readImage (const char* filename, int* w, int* h, int* bps, int* spp,
+		  int* xres, int* yres);
+  
+  virtual void
+  writeImage (const char* file, unsigned char* data, int w, int h, int bps, int spp,
+		   int xres, int yres);
+};

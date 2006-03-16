@@ -1,7 +1,4 @@
 
-#X_ARCH=i386
-#CXXFLAGS += -m32
-
 include config.make
 
 X_BUILD_IMPLICIT=0
