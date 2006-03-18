@@ -147,4 +147,21 @@ EvasText::~EvasText ()
 {
 }
 
+// ...
 
+EvasRectangle::EvasRectangle (EvasCanvas& evas)
+  : EvasBase (true)
+{
+  ob = evas_object_rectangle_add (evas.c_obj () );
+}
+
+
+EvasRectangle::EvasRectangle (Evas_Object* i_ob)
+  : EvasBase (false)
+{
+  ob = i_ob;
+}
+
+EvasRectangle::~EvasRectangle ()
+{
+}

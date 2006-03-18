@@ -334,4 +334,15 @@ class EvasText : public EvasBase {
  protected:
 };
 
+class EvasRectangle : public EvasBase {
+  
+public:
+  
+  EvasRectangle (EvasCanvas& evas);
+  EvasRectangle (Evas_Object* i_ob);
+  virtual ~EvasRectangle ();
+  
+protected:
+};
+
 #endif // __EVASHELPER__
