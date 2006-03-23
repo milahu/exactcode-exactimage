@@ -28,7 +28,7 @@ BINARY = libgsmpgfx
 BINARY_EXT = $(X_LIBEXT)
 
 CPPFLAGS += $(X11INCS) $(EVASINCS)
-LDFLAGS += $(X11LIBS) $(EVASLIBS)
+LDFLAGS += $(X11LIBS) -lXrender $(EVASLIBS)
 
 include build/bottom.make
 

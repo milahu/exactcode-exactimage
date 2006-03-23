@@ -28,6 +28,7 @@
 #include "EvasHelper.hh"
 
 EvasCanvas::EvasCanvas () {
+  evas_init ();
   ob = evas_new ();
 }
 
