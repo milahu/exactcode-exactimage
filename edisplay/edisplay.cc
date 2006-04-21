@@ -25,7 +25,13 @@ using namespace Utility;
 
 void Viewer::Zoom (double f)
 {
+  int z = zoom;
   zoom = (int) (f * zoom);
+  
+  if (f > 1.0 && zoom == z)
+    ++zoom;
+  else if (zoom <= 0)
+    zoom = 1;
   
   Evas_Coord w = (Evas_Coord) (zoom * image->w / 100);
   Evas_Coord h = (Evas_Coord) (zoom * image->h / 100);
@@ -363,6 +369,8 @@ bool Viewer::Load ()
   if (image->bps != 8 || image->spp != 3) {
     std::cerr << "Unsupported colorspace. bps: " << image->bps
 	      << ", spp: " << image->spp << std::endl;
+    std::cerr << "If possible please send a test image to rene@exactcode.de."
+              << std::endl;
     return false;
   }
 
@@ -377,9 +385,15 @@ bool Viewer::Load ()
   
   for (int y=0; y < image->h; ++y)
     for (int x=0; x < image->w; ++x, dest_ptr +=4, src_ptr += 3) {
+#ifndef __BIG_ENDIAN__
       dest_ptr[0] = src_ptr[2];
       dest_ptr[1] = src_ptr[1];
       dest_ptr[2] = src_ptr[0];
+#else
+      dest_ptr[1] = src_ptr[0];
+      dest_ptr[2] = src_ptr[1];
+      dest_ptr[3] = src_ptr[2];
+#endif
     }
 
   if (evas_image) {
