@@ -361,10 +361,10 @@ bool Viewer::Load ()
     colorspace_16_to_8 (*image);
   
   if (image->spp == 1 && image->bps == 1)
-    colorspace_bilevel_to_gray (*image);
+    colorspace_gray1_to_gray8 (*image);
   
   if (image->spp == 1 && image->bps == 8)
-    colorspace_gray_to_rgb (*image);
+    colorspace_gray8_to_rgb8 (*image);
   
   if (image->bps != 8 || image->spp != 3) {
     std::cerr << "Unsupported colorspace. bps: " << image->bps
@@ -421,16 +421,12 @@ bool Viewer::Load ()
 
 int main (int argc, char** argv)
 {
-  ArgumentList arglist;
+  ArgumentList arglist (true); // enable residual gathering
   
   // setup the argument list
   Argument<bool> arg_help ("", "help",
                            "display this help text and exit");
   arglist.Add (&arg_help);
-  
-  Argument<std::string> arg_input ("i", "input", "input file",
-                                   1, 99999);
-  arglist.Add (&arg_input);
   
   // parse the specified argument list - and maybe output the Usage
   if (!arglist.Read (argc, argv) || arg_help.Get() == true)
@@ -444,6 +440,6 @@ int main (int argc, char** argv)
       return 1;
     }
   
-  Viewer viewer(arg_input.Values());
+  Viewer viewer(arglist.Residuals());
   return viewer.Run ();
 }

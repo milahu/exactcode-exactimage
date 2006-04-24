@@ -11,7 +11,7 @@ class ImageLoader
 {
 public:
   
-  virtual ~ImageLoader () {};
+  virtual ~ImageLoader () { };
   
   virtual bool readImage (const char* file, Image& image) = 0;
   virtual bool writeImage (const char* file, Image& image) = 0;

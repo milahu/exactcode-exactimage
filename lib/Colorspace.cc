@@ -41,7 +41,7 @@ void normalize (Image& image, unsigned char low, unsigned char high)
 
 }
 
-void colorspace_rgb_to_gray (Image& image)
+void colorspace_rgb8_to_gray8 (Image& image)
 {
   unsigned char* output = image.data;
   for (unsigned char* it = image.data; it < image.data + image.w*image.h*image.spp;)
@@ -56,7 +56,7 @@ void colorspace_rgb_to_gray (Image& image)
   image.spp = 1; // converted data right now
 }
 
-void colorspace_gray_to_bilevel (Image& image, unsigned char threshold)
+void colorspace_gray8_to_gray1 (Image& image, unsigned char threshold)
 {
   unsigned char *output = image.data;
   unsigned char *input = image.data;
@@ -88,7 +88,68 @@ void colorspace_gray_to_bilevel (Image& image, unsigned char threshold)
   image.bps = 1;
 }
 
-void colorspace_gray_to_rgb (Image& image)
+void colorspace_gray8_to_gray4 (Image& image)
+{
+  unsigned char *output = image.data;
+  unsigned char *input = image.data;
+  
+  for (int row = 0; row < image.h; row++)
+    {
+      unsigned char z = 0;
+      int x = 0;
+      for (; x < image.w; x++)
+	{
+	  z <<= 4;
+	  z |= (*input++ >> 4) & 0xF;
+	  
+	  if (x % 2 == 1)
+	    {
+	      *output++ = z;
+	      z = 0;
+	    }
+	}
+      // remainder - TODO: test for correctness ...
+      int remainder = 2 - x % 2;
+      if (remainder != 2)
+	{
+	  z <<= 4*remainder;
+	  *output++ = z;
+	}
+    }
+  image.bps = 4;
+}
+void colorspace_gray8_to_gray2 (Image& image)
+{
+  unsigned char *output = image.data;
+  unsigned char *input = image.data;
+  
+  for (int row = 0; row < image.h; row++)
+    {
+      unsigned char z = 0;
+      int x = 0;
+      for (; x < image.w; x++)
+	{
+	  z <<= 2;
+	  z |= (*input++ >> 6) & 0x3;
+	  
+	  if (x % 4 == 3)
+	    {
+	      *output++ = z;
+	      z = 0;
+	    }
+	}
+      // remainder - TODO: test for correctness ...
+      int remainder = 4 - x % 4;
+      if (remainder != 4)
+	{
+	  z <<= 2*remainder;
+	  *output++ = z;
+	}
+    }
+  image.bps = 2;
+}
+
+void colorspace_gray8_to_rgb8 (Image& image)
 {
   unsigned char* data = (unsigned char*)malloc (image.w*image.h*3);
   unsigned char* output = data;
@@ -104,7 +165,71 @@ void colorspace_gray_to_rgb (Image& image)
   image.spp = 3; // converted data right now
 }
 
-void colorspace_bilevel_to_gray (Image& image)
+void colorspace_gray1_to_gray2 (Image& image)
+{
+  unsigned char* data = (unsigned char*) malloc (image.h*image.w/4);
+  
+  unsigned char* output = data;
+  unsigned char* input = image.data;
+  
+  for (int row = 0; row < image.h; row++)
+    {
+      unsigned char z = 0;
+      unsigned char zz = 0;
+      for (int x = 0; x < image.w; x++)
+	{
+	  if (x % 8 == 0)
+	    z = *input++;
+
+	  zz <<= 2;
+	  if (z >> 7)
+	    zz |= 0x3;
+	  z <<= 1;
+	  
+	  if (x % 4 == 3)
+	    *output++ = zz;
+	}
+    }
+  
+  free (image.data);
+  image.data = data;
+  
+  image.bps = 2;
+}
+
+void colorspace_gray1_to_gray4 (Image& image)
+{
+    unsigned char* data = (unsigned char*) malloc (image.h*image.w/2);
+  
+  unsigned char* output = data;
+  unsigned char* input = image.data;
+  
+  for (int row = 0; row < image.h; row++)
+    {
+      unsigned char z = 0;
+      unsigned char zz = 0;
+      for (int x = 0; x < image.w; x++)
+	{
+	  if (x % 8 == 0)
+	    z = *input++;
+	  
+	  zz <<= 4;
+	  if (z >> 7)
+	    zz |= 0x0F;
+	  z <<= 1;
+	  
+	  if (x % 2 == 1)
+	    *output++ = zz;
+	}
+    }
+  
+  free (image.data);
+  image.data = data;
+  
+  image.bps = 4;
+}
+
+void colorspace_gray1_to_gray8 (Image& image)
 {
   unsigned char* data = (unsigned char*) malloc (image.h*image.w);
   
