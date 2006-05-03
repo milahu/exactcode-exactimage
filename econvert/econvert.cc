@@ -94,7 +94,7 @@ bool convert_split (const Argument<std::string>& arg)
   int err = 0;
   for (int i = 0; i < arg.Size(); ++i)
     {
-      std::cout << "Writing file: " << arg.Get(i) << std::endl;
+      std::cerr << "Writing file: " << arg.Get(i) << std::endl;
       split_image.data = image.data + i * split_image.Stride() * split_image.h;
       if (!ImageLoader::Write (arg.Get(i), split_image)) {
 	err = 1;
@@ -171,9 +171,21 @@ bool convert_normalize (const Argument<bool>& arg)
   return true;
 }
 
-bool convert_near_scale (const Argument<double>& arg)
+bool convert_scale (const Argument<double>& arg)
 {
-  double scale = arg.Get();   
+  double scale = arg.Get();
+  
+  if (scale < 0.5)
+    box_scale (image, scale, scale);
+  else
+    ddt_scale (image, scale, scale);
+  
+  return true;
+}
+
+bool convert_nearest_scale (const Argument<double>& arg)
+{
+  double scale = arg.Get();
   nearest_scale (image, scale, scale);
   return true;
 }
@@ -185,10 +197,24 @@ bool convert_bilinear_scale (const Argument<double>& arg)
   return true;
 }
 
+bool convert_bicubic_scale (const Argument<double>& arg)
+{
+  double scale = arg.Get();
+  bicubic_scale (image, scale, scale);
+  return true;
+}
+
 bool convert_box_scale (const Argument<double>& arg)
 {
-  double scale = arg.Get();   
+  double scale = arg.Get();
   box_scale (image, scale, scale);
+  return true;
+}
+
+bool convert_ddt_scale (const Argument<double>& arg)
+{
+  double scale = arg.Get();
+  ddt_scale (image, scale, scale);
   return true;
 }
 
@@ -269,31 +295,49 @@ int main (int argc, char* argv[])
   arglist.Add (&arg_split);
   
   Argument<std::string> arg_colorspace ("", "colorspace",
-					"convert image colorspace",
+					"convert image colorspace (BILEVEL, GRAY, GRAY2, GRAY4, RGB, YUV, CYMK)",
 					0, 1, true, true);
   arg_colorspace.Bind (convert_colorspace);
   arglist.Add (&arg_colorspace);
 
   Argument<bool> arg_normalize ("", "normalize",
 				"transform the image to span the full color range",
-				0, 1, true, true);
+				0, 0, true, true);
   arg_normalize.Bind (convert_normalize);
   arglist.Add (&arg_normalize);
-
-  Argument<double> arg_near_scale ("", "near-scale",
-				   "scale image data using nearest neighbour sample",
+  
+  Argument<double> arg_scale ("", "scale",
+			      "scale image data using a method suitable for the specified factor",
+			      0.0, 0, 1, true, true);
+  arg_scale.Bind (convert_scale);
+  arglist.Add (&arg_scale);
+  
+  Argument<double> arg_nearest_scale ("", "nearest-scale",
+				   "scale image data to nearest neighbour",
 				   0.0, 0, 1, true, true);
-  arg_near_scale.Bind (convert_near_scale);
-  arglist.Add (&arg_near_scale);
+  arg_nearest_scale.Bind (convert_nearest_scale);
+  arglist.Add (&arg_nearest_scale);
 
   Argument<double> arg_bilinear_scale ("", "bilinear-scale",
-			      "scale image data",
+				       "scale image data with bi-linear filter",
 				       0.0, 0, 1, true, true);
   arg_bilinear_scale.Bind (convert_bilinear_scale);
   arglist.Add (&arg_bilinear_scale);
 
+  Argument<double> arg_bicubic_scale ("", "bicubic-scale",
+				      "scale image data with bi-cubic filter",
+				      0.0, 0, 1, true, true);
+  arg_bicubic_scale.Bind (convert_bicubic_scale);
+  arglist.Add (&arg_bicubic_scale);
+
+  Argument<double> arg_ddt_scale ("", "ddt-scale",
+				      "scale image data with data dependant triangulation",
+				      0.0, 0, 1, true, true);
+  arg_ddt_scale.Bind (convert_ddt_scale);
+  arglist.Add (&arg_ddt_scale);
+
   Argument<double> arg_box_scale ("", "box-scale",
-				   "(down)scale image data using a box filter",
+				   "(down)scale image data with box filter",
 				  0.0, 0, 1, true, true);
   arg_box_scale.Bind (convert_box_scale);
   arglist.Add (&arg_box_scale);
@@ -306,13 +350,13 @@ int main (int argc, char* argv[])
 
   Argument<bool> arg_flip ("", "flip",
 			   "flip the image vertically",
-			   0, 1, true, true);
+			   0, 0, true, true);
   arg_flip.Bind (convert_flip);
   arglist.Add (&arg_flip);
 
   Argument<bool> arg_flop ("", "flop",
 			   "flip the image horizontally",
-			   0, 1, true, true);
+			   0, 0, true, true);
   arg_flop.Bind (convert_flop);
   arglist.Add (&arg_flop);
 
@@ -331,13 +375,16 @@ int main (int argc, char* argv[])
 
   Argument<bool> arg_edge ("", "edge",
                            "Edge detect",
-			   0, 1, true, true);
+			   0, 0, true, true);
   arg_edge.Bind (convert_edge);
   arglist.Add (&arg_edge);
   
   
   // parse the specified argument list - and maybe output the Usage
-  if (!arglist.Read (argc, argv) || arg_help.Get() == true)
+  if (!arglist.Read (argc, argv))
+    return 1;
+
+  if (arg_help.Get() == true)
     {
       std::cerr << "Exact image converter including a variety of fast algorithms."
 		<< std::endl
