@@ -81,14 +81,11 @@ bool PNGLoader::readImage (FILE* file, Image& image)
   image.bps = bit_depth;
   image.spp = info_ptr->channels;
   
-  png_uint_32 res_x, res_y;  
-  res_x = ((png_uint_32)((float)
-          png_get_x_pixels_per_meter(png_ptr, info_ptr) *.0254 +.5));
-
-  res_y = ((png_uint_32)((float)
-          png_get_y_pixels_per_meter(png_ptr, info_ptr) *.0254 +.5));
-  image.xres = res_x;
-  image.yres = res_y;
+  png_uint_32 res_x, res_y;
+  res_x = png_get_x_pixels_per_meter(png_ptr, info_ptr);
+  res_y = png_get_y_pixels_per_meter(png_ptr, info_ptr);
+  image.xres = (int)((2.54*res_x+.5) / 100);
+  image.yres = (int)((2.54*res_y+.5) / 100);
   
   /* Extract multiple pixels with bit depths of 1, 2, and 4 from a single
    * byte into separate bytes (useful for paletted and grayscale images) */
@@ -123,15 +120,12 @@ bool PNGLoader::readImage (FILE* file, Image& image)
    * even if the PNG file supplies a background, you are not required to
    * use it - you should use the (solid) application background if it has one.
    */
-  
-  png_color_16 my_background, *image_background;
-  
-  if (png_get_bKGD(png_ptr, info_ptr, &image_background))
+  png_color_16* image_background;
+  if (png_get_bKGD(png_ptr, info_ptr, &image_background)) {
     png_set_background(png_ptr, image_background,
 		       PNG_BACKGROUND_GAMMA_FILE, 1, 1.0);
-  else
-    png_set_background(png_ptr, &my_background,
-		       PNG_BACKGROUND_GAMMA_SCREEN, 0, 1.0);
+    image.spp = 3;
+  }
   
   /* If you want to shift the pixel values from the range [0,255] or
    * [0,65535] to the original [0,7] or [0,31], or whatever range the
@@ -144,10 +138,13 @@ bool PNGLoader::readImage (FILE* file, Image& image)
     png_set_shift(png_ptr, sig_bit);
   }
   
-  /* swap bytes of 16 bit files to least significant byte first */
-  // png_set_swap(png_ptr);
+#ifndef __BIG_ENDIAN__
+  /* swap bytes of 16 bit files to least significant byte first
+     we store them in CPU byte order in memory */
+  png_set_swap(png_ptr);
+#endif
 
-  /* Turn on interlace handling.  REQUIRED if you are not using
+  /* Turn on interlace handling.  REQURIED if you are not using
    * png_read_image().  To see how to handle interlacing passes,
    * see the png_read_row() method below:
    */
@@ -160,7 +157,6 @@ bool PNGLoader::readImage (FILE* file, Image& image)
   png_read_update_info(png_ptr, info_ptr);
 
   /* Allocate the memory to hold the image using the fields of info_ptr. */
-  
   int stride = png_get_rowbytes (png_ptr, info_ptr);
   
   image.data = (unsigned char*) malloc (stride * height);
@@ -226,6 +222,9 @@ bool PNGLoader::writeImage (FILE* file, Image& image)
   case 1:
     color_type = PNG_COLOR_TYPE_GRAY;
     break;
+  case 4:
+    color_type = PNG_COLOR_TYPE_RGB_ALPHA;
+    break;
   default:
     color_type = PNG_COLOR_TYPE_RGB;
   }
@@ -234,7 +233,8 @@ bool PNGLoader::writeImage (FILE* file, Image& image)
 		PNG_INTERLACE_NONE, PNG_COMPRESSION_TYPE_DEFAULT,
 		PNG_FILTER_TYPE_BASE);
   
-  png_set_pHYs (png_ptr, info_ptr, (int)(image.xres *.0254 +.5), (int)(image.yres *.0254 +.5),
+  png_set_pHYs (png_ptr, info_ptr,
+		(int)(image.xres*100/2.54), (int)(image.yres*100/2.54),
 		PNG_RESOLUTION_METER);
 
   /* The call to png_read_info() gives us all of the information from the
