@@ -1,6 +1,6 @@
 
 /*
- * The ExactImage libraries convert compativle command line frontend.
+ * The ExactImage library's convert compatible command line frontend.
  * Copyright (C) 2006 René Rebe, Archivista
  * 
  * This program is free software; you can redistribute it and/or modify
@@ -39,6 +39,16 @@ using namespace Utility;
 
 Image image; // the global Image we work on
 
+Argument<int> arg_quality ("", "quality",
+			   "quality setting used for writing compressed images\n\t\t"
+			   "integer range 0-100, the default is 80",
+			   0, 1, true, true);
+
+Argument<std::string> arg_compression ("", "compress",
+				       "compression method for writing images e.g. G3, G4, Zip, ...\n\t\t"
+				       "depending on the output format, a reasonable setting by default",
+				       0, 1, true, true);
+
 bool convert_input (const Argument<std::string>& arg)
 {
   if (image.data) {
@@ -60,7 +70,14 @@ bool convert_output (const Argument<std::string>& arg)
     return false;
   }
   
-  if (!ImageLoader::Write(arg.Get(), image)) {
+  int quality = 80;
+  if (arg_quality.Size())
+    quality = arg_quality.Get();
+  std::string compression = "";
+  if (arg_compression.Size())
+    compression = arg_compression.Get();
+  
+  if (!ImageLoader::Write(arg.Get(), image, quality, compression)) {
     std::cerr << "Error writing output file." << std::endl;
     return false;
   }
@@ -74,11 +91,6 @@ bool convert_split (const Argument<std::string>& arg)
     return false;
   }
   
-  if (!ImageLoader::Write(arg.Get(), image)) {
-    std::cerr << "Error writing output file." << std::endl;
-    return false;
-  }
-
   Image split_image (image);
   
   // this is a bit ugly hacked for now
@@ -91,12 +103,19 @@ bool convert_split (const Argument<std::string>& arg)
     return false;
   }
   
+  int quality = 80;
+  if (arg_quality.Size())
+    quality = arg_quality.Get();
+  std::string compression = "";
+  if (arg_compression.Size())
+    compression = arg_compression.Get();
+
   int err = 0;
   for (int i = 0; i < arg.Size(); ++i)
     {
       std::cerr << "Writing file: " << arg.Get(i) << std::endl;
       split_image.data = image.data + i * split_image.Stride() * split_image.h;
-      if (!ImageLoader::Write (arg.Get(i), split_image)) {
+      if (!ImageLoader::Write (arg.Get(i), split_image, quality, compression)) {
 	err = 1;
 	std::cerr << "Error writing output file." << std::endl;
       }
@@ -269,6 +288,25 @@ bool convert_edge (const Argument<bool>& arg)
   return true;
 }
 
+bool convert_resolution (const Argument<std::string>& arg)
+{
+  int xres, yres, n;
+  // parse
+  
+  // TODO: pretty C++ parser
+  if ((n = sscanf(arg.Get().c_str(), "%dx%d", &xres, &yres)))
+    {
+      if (n < 2)
+	yres = xres;
+      image.xres = xres;
+      image.yres = yres;
+      image.priv_data_valid = true; // "HACK" to allow losssless jpeg, though not always valid
+      return true;
+    }
+  std::cerr << "Resolution '" << arg.Get() << "' could not be parsed." << std::endl;
+  return false;
+}
+
 int main (int argc, char* argv[])
 {
   ArgumentList arglist;
@@ -278,24 +316,32 @@ int main (int argc, char* argv[])
 			   "display this help text and exit");
   arglist.Add (&arg_help);
   
-  Argument<std::string> arg_input ("i", "input", "input file",
+  Argument<std::string> arg_input ("i", "input",
+				   "input file or '-' for stdin, optionally prefixed with format:"
+				   "\n\t\te.g: jpg:- or raw:rgb8-dump",
                                    0, 1, true, true);
   arg_input.Bind (convert_input);
   arglist.Add (&arg_input);
   
-  Argument<std::string> arg_output ("o", "output", "output file",
+  Argument<std::string> arg_output ("o", "output",
+				    "output file or '-' for stdout, optinally prefix with format:"
+				    "\n\t\te.g. jpg:- or raw:rgb8-dump",
 				    0, 1, true, true);
   arg_output.Bind (convert_output);
   arglist.Add (&arg_output);
   
+  // global
+  arglist.Add (&arg_quality);
+  arglist.Add (&arg_compression);
+  
   Argument<std::string> arg_split ("", "split",
-				   "filenames to save the images split into n parts",
+				   "filenames to save the images split in Y-direction into n parts",
 				   0, 999, true, true);
   arg_split.Bind (convert_split);
   arglist.Add (&arg_split);
   
   Argument<std::string> arg_colorspace ("", "colorspace",
-					"convert image colorspace (BILEVEL, GRAY, GRAY2, GRAY4, RGB, YUV, CYMK)",
+					"convert image colorspace (BILEVEL, GRAY, GRAY2, GRAY4,\n\t\tRGB, YUV, CYMK)",
 					0, 1, true, true);
   arg_colorspace.Bind (convert_colorspace);
   arglist.Add (&arg_colorspace);
@@ -307,7 +353,7 @@ int main (int argc, char* argv[])
   arglist.Add (&arg_normalize);
   
   Argument<double> arg_scale ("", "scale",
-			      "scale image data using a method suitable for the specified factor",
+			      "scale image data using a method suitable for specified factor",
 			      0.0, 0, 1, true, true);
   arg_scale.Bind (convert_scale);
   arglist.Add (&arg_scale);
@@ -374,11 +420,16 @@ int main (int argc, char* argv[])
 
 
   Argument<bool> arg_edge ("", "edge",
-                           "Edge detect",
+                           "edge detect filter",
 			   0, 0, true, true);
   arg_edge.Bind (convert_edge);
   arglist.Add (&arg_edge);
   
+  Argument<std::string> arg_resolution ("", "resolution",
+					"set meta data resolution in dpi to x[xy] e.g. 200 or 200x400",
+					0, 1, true, true);
+  arg_resolution.Bind (convert_resolution);
+  arglist.Add (&arg_resolution);
   
   // parse the specified argument list - and maybe output the Usage
   if (!arglist.Read (argc, argv))
