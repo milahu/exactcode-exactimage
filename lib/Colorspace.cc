@@ -165,6 +165,31 @@ void colorspace_gray8_to_rgb8 (Image& image)
   image.spp = 3; // converted data right now
 }
 
+void colorspace_grayX_to_rgb8 (Image& image)
+{
+  // sanity and for compiler optimization
+  if (image.spp != 1)
+    return;
+  
+  Image rgb_image;
+  rgb_image.bps = 8;
+  rgb_image.spp = 3;
+  rgb_image.data = 0;
+  rgb_image.New (image.w, image.h);
+  
+  Image::iterator it = image.begin();
+  Image::iterator rgb_it = rgb_image.begin();
+  
+  while (rgb_it != rgb_image.end()) {
+    *it;
+    rgb_it.setL (it.getL());
+    rgb_it.set (rgb_it);
+    ++it; ++rgb_it;
+  }
+  image = rgb_image;
+  rgb_image.data = 0;
+}
+
 void colorspace_gray1_to_gray2 (Image& image)
 {
   unsigned char* data = (unsigned char*) malloc (image.h*image.w/4);
@@ -308,8 +333,7 @@ void colorspace_de_palette (Image& image, int table_entries,
   {
     int i;
     for (i = 0; i < table_entries; ++i) {
-      if (rmap [i] != gmap[i] ||
-	  rmap [i] != bmap[i])
+      if (rmap[i]>>8 != gmap[i]>>8 != bmap[i]>>8 != i * 256 / (table_entries-1))
 	break;
     }
     
@@ -319,8 +343,8 @@ void colorspace_de_palette (Image& image, int table_entries,
     }
     
     // shortpath if the data is already 8bit gray
-    if (is_gray && image.bps == 8 && table_entries == 256) {
-      std::cerr << "is gray table and already 8bit data" << std::endl;
+    if (is_gray && (image.bps == 8 || image.bps == 4 || image.bps == 2) ) {
+      std::cerr << "is gray table" << std::endl;
       return;
     }
   }
@@ -335,7 +359,7 @@ void colorspace_de_palette (Image& image, int table_entries,
   unsigned char* src = orig_data;
   unsigned char* dst = image.data;
 
-  // TODO: allow 16bit output if the palete contains that much dynamic
+  // TODO: allow 16bit output if the palette contains that much dynamic
 
   int bits_used = 0;
   int x = 0;
