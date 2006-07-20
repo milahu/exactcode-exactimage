@@ -1,4 +1,5 @@
 
+#include <endian.h>
 #include <iostream>
 
 #include "Image.hh"
@@ -312,7 +313,7 @@ void colorspace_16_to_8 (Image& image)
   for (uint8_t* it = image.data;
        it < image.data + image.w*image.h*image.spp*2;)
     {
-#ifndef __BIG_ENDIAN__
+#if __BYTE_ORDER != __BIG_ENDIAN
       *output++ = it[1];
 #else
       *output++ = it[0];
@@ -369,7 +370,7 @@ void colorspace_de_palette (Image& image, int table_entries,
   
   // detect gray tables
   bool is_gray = false;
-  {
+  if (table_entries > 1) {
     int i;
     for (i = 0; i < table_entries; ++i) {
       if (rmap[i]>>8 != gmap[i]>>8 != bmap[i]>>8 != i * 256 / (table_entries-1))

@@ -5,6 +5,7 @@
 #include "Evas.h"
 #include "Evas_Engine_Software_X11.h"
 
+#include <endian.h>
 #include <iostream>
 
 #include "config.h"
@@ -418,7 +419,7 @@ bool Viewer::Load ()
   const int spp = image->spp; 
   for (int y=0; y < image->h; ++y)
     for (int x=0; x < image->w; ++x, dest_ptr +=4, src_ptr += spp) {
-#ifndef __BIG_ENDIAN__
+#if __BYTE_ORDER != __BIG_ENDIAN
       dest_ptr[0] = src_ptr[2];
       dest_ptr[1] = src_ptr[1];
       dest_ptr[2] = src_ptr[0];
@@ -467,7 +468,7 @@ int main (int argc, char** argv)
   arglist.Add (&arg_help);
   
   // parse the specified argument list - and maybe output the Usage
-  if (!arglist.Read (argc, argv) || arg_help.Get() == true)
+  if (!arglist.Read (argc, argv) || arg_help.Get() == true || arglist.Residuals().empty())
     {
       std::cerr << "Exact image viewer (edisplay)."
                 << std::endl << "Version " VERSION
