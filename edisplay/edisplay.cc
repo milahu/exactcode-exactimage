@@ -7,6 +7,7 @@
 
 #include <endian.h>
 #include <iostream>
+#include <algorithm>
 
 #include "config.h"
 #include "ArgumentList.hh"
@@ -25,9 +26,8 @@ using namespace Utility;
 
 #include "edisplay.hh"
 
-
 static uint8_t evas_bgr_image_data[] = {
-#ifndef __BIG_ENDIAN__
+#if __BYTE_ORDER != __BIG_ENDIAN
   0x99, 0x99, 0x99, 0, 0x66, 0x66, 0x66, 0,
   0x66, 0x66, 0x66, 0, 0x99, 0x99, 0x99, 0
 #else
@@ -36,9 +36,16 @@ static uint8_t evas_bgr_image_data[] = {
 #endif
 };
 
+using std::cout;
+using std::cerr;
+using std::endl;
 
 void Viewer::Zoom (double f)
 {
+  // to keep the view centered
+  int xcent = ( (evas->OutputWidth() / 2) - evas_image->X() ) * 100 / zoom ;
+  int ycent = ( (evas->OutputHeight() / 2) - evas_image->Y() ) * 100 / zoom ;
+  
   int z = zoom;
   zoom = (int) (f * zoom);
   
@@ -55,35 +62,38 @@ void Viewer::Zoom (double f)
   
   evas_bgr_image->Resize (w, h);
   
+  // recenter view
+  //using std::cout;
+  evas_image->Move (- (xcent * zoom / 100 - (evas->OutputWidth() / 2)),
+		    - (ycent * zoom / 100 - (evas->OutputHeight() / 2)) );
+
+  // limit / clip accordingly
+  Move (0, 0);
+  
   // resize X window accordingly
-  X11Window::Resize (dpy, win, w, h);
+  X11Window::Resize (dpy, win,
+                     std::min(w, X11Window::Width(dpy, 0)),
+                     std::min(h, X11Window::Height(dpy, 0)));
 }
 
 void Viewer::Move (int _x, int _y)
 {
-  Evas_Coord x = evas_image->X() + _x * 10;
-  Evas_Coord y = evas_image->Y() + _y * 10;
+  Evas_Coord x = evas_image->X() + _x;
+  Evas_Coord y = evas_image->Y() + _y;
   
   Evas_Coord w = evas_image->Width();
   Evas_Coord h = evas_image->Height();
   
   // limit
-  if (_x < 0) {
-    if (x + w < evas->OutputWidth() )
+  if (x + w < evas->OutputWidth() )
       x = evas->OutputWidth() - w;
-  }
-  else  {
-    if (x > 0)
-      x = 0;
-  }
-      
-  if (_y < 0) {
-    if (y + h < evas->OutputHeight() )
-      y = evas->OutputHeight() - h;
-  } else {
-    if (y > 0)
-      y = 0;
-  }
+  if (x > 0)
+    x = 0;
+  
+  if (y + h < evas->OutputHeight() )
+    y = evas->OutputHeight() - h;
+  if (y > 0)
+    y = 0;
   
   evas_image->Move (x, y);
 }
@@ -187,7 +197,7 @@ int Viewer::Run ()
   }
   
   evas_bgr_image = new EvasImage (*evas);
-  evas_bgr_image->SmoothScale(false);
+  evas_bgr_image->SmoothScale (false);
   evas_bgr_image->Layer (0);
   evas_bgr_image->Move (0,0);
 
@@ -200,18 +210,21 @@ int Viewer::Run ()
   evas_bgr_image->SetData ((uint8_t*)evas_bgr_image_data);
   evas_bgr_image->Show ();
   
-  if (!Load ())
-    Next ();
+  bool image_loaded;
+  image_loaded = Load ();
+  if (!image_loaded)
+    image_loaded = Next ();
   
   XMapWindow (dpy, win);
 
   bool quit = false;
-  while (!quit)
+  while (image_loaded && !quit)
     {
       // process X11 events ...
       // TODO: move into X11 Helper ...
       
       XEvent ev;
+      int dnd_x, dnd_y;
       while (XCheckMaskEvent (dpy,
 			      ExposureMask |
 			      StructureNotifyMask |
@@ -221,43 +234,70 @@ int Viewer::Run ()
 			      ButtonReleaseMask |
 			      PointerMotionMask, &ev))
 	{
-	  //std::cout << "event" << std::endl;
 	  Evas_Button_Flags flags = EVAS_BUTTON_NONE;
-	  /* FIXME - Add flags for double & triple click! */
 	  switch (ev.type)
 	    {
 	    case ButtonPress:
 	      {
 		//evas->EventFeedMouseMove (ev.xbutton.x, ev.xbutton.y);
 		//evas->EventFeedMouseDown (ev.xbutton.button, flags);
-		if (ev.xbutton.state & ControlMask)
-		  switch (ev.xbutton.button) {
-		  case 4: Zoom (1.1); break;
-		  case 5: Zoom (1.0/1.1); break;
-		  }
-		else
-		  switch (ev.xbutton.button) {
-		  case 4: Move (0, 4); break;
-		  case 5: Move (0, -4); break;
-		  case 6: Move (4, 0); break;
-		  case 7: Move (-4, 0); break;
-		  }
+		switch (ev.xbutton.button) {
+		case 1:
+		  dnd_x = ev.xbutton.x;
+		  dnd_y = ev.xbutton.y;
+		  break;
+		case 4:
+		  if (ev.xbutton.state & ControlMask)
+		    Zoom (1.1);
+		  else
+		    Move (0, 40);
+		  break;
+		case 5:
+		  if (ev.xbutton.state & ControlMask)
+		    Zoom (1.0/1.1);
+		  else
+		    Move (0, -40);
+		  break;
+		case 6:
+		  Move (40, 0);
+		  break;
+		case 7:
+		  Move (-40, 0);
+		  break;
+		}
 	      }
 	      break;
 #if 0
 	    case ButtonRelease:
-	      evas->EventFeedMouseMove (ev.xbutton.x, ev.xbutton.y);
-	      evas->EventFeedMouseUp (ev.xbutton.button, flags);
-	      break;
-	    case MotionNotify:
-	      evas->EventFeedMouseMove (ev.xmotion.x, ev.xmotion.y);
+	      // evas->EventFeedMouseMove (ev.xbutton.x, ev.xbutton.y);
+	      // evas->EventFeedMouseUp (ev.xbutton.button, flags);
+	      switch (ev.xbutton.button) {
+	      case 1:
+		button1 = false;
+		break;
+	      }
 	      break;
 #endif
+	      
+	    case MotionNotify:
+	      // evas->EventFeedMouseMove (ev.xmotion.x, ev.xmotion.y);
+	      
+	      // dragged around:
+	      if (ev.xmotion.state & Button1Mask)
+		{
+		  int dx = ev.xmotion.x - dnd_x;
+		  int dy = ev.xmotion.y - dnd_y;
+		  dnd_x = ev.xmotion.x;
+		  dnd_y = ev.xmotion.y;
+		  Move (dx, dy);
+		}
+	      break;
+	    
 	    case KeyPress:
-	      //std::cout << "key: " << ev.xkey.keycode << std::endl;
+	      //cout << "key: " << ev.xkey.keycode << endl;
 	      KeySym ks;	      
 	      XLookupString ((XKeyEvent*)&ev, 0, 0, &ks, NULL);
-	      //std::cout << "sym: " << ks << std::endl;
+	      //cout << "sym: " << ks << endl;
 	      switch (ks)
 		{
 		case XK_1:
@@ -274,35 +314,43 @@ int Viewer::Run ()
 		  break;
 		  
 		case XK_Left:
-		  Move (4, 0);
+		  Move (40, 0);
 		  break;
 		
 		case XK_Right:
-		  Move (-4, 0);
+		  Move (-40, 0);
 		  break;
 		  
 		case XK_Up:
-		  Move (0, 4);
+		  Move (0, 40);
 		  break;
 		  
 		case XK_Down:
-		  Move (0, -4);
+		  Move (0, -40);
 		  break;
 		  
 		case XK_Page_Up:
-		  Move (0, 16);
+		  Move (0, 160);
 		  break;
 		  
 		case XK_Page_Down:
-		  Move (0, -16);
+		  Move (0, -160);
 		  break;
 
 		case XK_space:
-		  Next ();
+		  image_loaded = Next ();
 		  break;
 
 		case XK_BackSpace:
-		  Previous ();
+		  image_loaded = Previous ();
+		  break;
+		  
+		case XK_a:
+		  evas_image->SmoothScale (!evas_image->SmoothScale());
+		  // schedule the update
+		  evas->DamageRectangleAdd (0, 0,
+					    evas->OutputWidth(),
+					    evas->OutputHeight());
 		  break;
 		  
 		case XK_q:
@@ -319,11 +367,15 @@ int Viewer::Run ()
 					ev.xexpose.height);
 	      break;
 	    case ConfigureNotify:
+	      evas_bgr_image->Resize (ev.xconfigure.width,
+				      ev.xconfigure.height);
 	      evas->OutputSize (ev.xconfigure.width,
 				ev.xconfigure.height);
 	      evas->OutputViewport (0, 0,
 				    ev.xconfigure.width,
 				    ev.xconfigure.height);
+	      // limit/clip
+	      Move (0, 0);
 	      break;
 	    default:
 	      break;
@@ -331,12 +383,14 @@ int Viewer::Run ()
 	}
       evas->Render ();
       XFlush (dpy);
-      usleep (25000);
+      usleep (10000);
     }
   
-  free (evas_image->Data());
-  delete evas_image;
-  evas_image = 0;
+  if (evas_image) {
+    free (evas_image->Data());
+    delete evas_image;
+    evas_image = 0;
+  }
   
   delete evas_bgr_image;
   evas_bgr_image = 0;
@@ -347,7 +401,7 @@ int Viewer::Run ()
   return 0;
 }
 
-void Viewer::Next ()
+bool Viewer::Next ()
 {
   std::vector<std::string>::const_iterator ref_it = it;
   do {
@@ -356,12 +410,13 @@ void Viewer::Next ()
       it = images.begin();
     
     if (Load ())
-      return;
+      return true;
   }
   while (it != ref_it);
+  return false;
 }
 
-void Viewer::Previous ()
+bool Viewer::Previous ()
 {
   std::vector<std::string>::const_iterator ref_it = it;
   do {
@@ -369,9 +424,10 @@ void Viewer::Previous ()
       it = images.end();
     --it;
     if (Load ())
-      return;
+      return true;
   }
   while (it != ref_it);
+  return false;
 }
 
 bool Viewer::Load ()
@@ -383,13 +439,13 @@ bool Viewer::Load ()
   
   if (!ImageLoader::Read(*it, *image)) {
     // TODO: fix to gracefully handle this
-    std::cerr << "Could not read the file " << *it << std::endl;
+    cerr << "Could not read the file " << *it << endl;
     return false;
   }
-  std::cerr << "Loaded: '" << *it
-	    << "', " << image->w << "x" << image->h
-	    << " @ " << image->xres << "x" << image->yres
-	    << " dpi - spp: " << image->spp << ", bps: " << image->bps << std::endl;
+  cerr << "Loaded: '" << *it
+       << "', " << image->w << "x" << image->h
+       << " @ " << image->xres << "x" << image->yres
+       << " dpi - spp: " << image->spp << ", bps: " << image->bps << endl;
   
   // convert colorspace
   if (image->bps == 16)
@@ -400,21 +456,31 @@ bool Viewer::Load ()
     colorspace_grayX_to_rgb8 (*image);
   
   if (image->bps != 8 || (image->spp != 3 && image->spp != 4)) {
-    std::cerr << "Unsupported colorspace. bps: " << image->bps
-	      << ", spp: " << image->spp << std::endl;
-    std::cerr << "If possible please send a test image to rene@exactcode.de."
-              << std::endl;
+    cerr << "Unsupported colorspace. bps: " << image->bps
+	 << ", spp: " << image->spp << endl;
+    cerr << "If possible please send a test image to rene@exactcode.de."
+	 << endl;
     return false;
   }
 
   if (image->data == 0) {
-    std::cerr << "image data not loaded?"<< std::endl;
+    cerr << "image data not loaded?"<< endl;
     return false;
   }
 
-  unsigned char* data = (unsigned char*) malloc (image->w*image->h*4);
+  if (!evas_image) {
+    evas_image = new EvasImage (*evas);
+    evas_image->SmoothScale (false);
+    evas_image->Layer (5);
+    evas_image->Move (0, 0);
+    evas_image->Resize (image->w,image->h);
+  } else {
+    evas_image->SetData (0);
+  }
+  
+  evas_data = (unsigned char*) realloc (evas_data, image->w*image->h*4);
   unsigned char* src_ptr = image->data;
-  unsigned char* dest_ptr = data;
+  unsigned char* dest_ptr = evas_data;
 
   const int spp = image->spp; 
   for (int y=0; y < image->h; ++y)
@@ -432,27 +498,24 @@ bool Viewer::Load ()
       if (spp == 4)
 	dest_ptr[0] = src_ptr[3]; // alpha
 #endif
-    }
+       }
   
-  if (evas_image) {
-    free (evas_image->Data());
-    delete evas_image;
-  }
-  evas_image = new EvasImage (*evas);
-  evas_image->SmoothScale(false);
-  evas_image->Layer (5);
-  evas_image->Move (0,0);
+  
   evas_image->Alpha (spp == 4);
-  
-  evas_image->Resize (image->w,image->h);
   evas_image->ImageSize (image->w,image->h);
-  evas_image->ImageFill (0,0,image->w,image->h);
-  evas_image->DataUpdateAdd (0,0,image->w,image->h);
-  evas_image->SetData (data);
+  evas_image->ImageFill (0, 0, image->w,image->h);
+  evas_image->SetData (evas_data);
+  evas_image->DataUpdateAdd (0, 0, image->w,image->h);
   evas_image->Show ();
   
-  // position and resize
+  std::string title = *it;
+  title.insert (0, "edisplay: ");
+  XStoreName (dpy, win, title.c_str());
+  
+  // position and resize, keep zoom
+#if 0
   zoom = 100;
+#endif
   Zoom (1.0);
   
   return true;
@@ -470,12 +533,12 @@ int main (int argc, char** argv)
   // parse the specified argument list - and maybe output the Usage
   if (!arglist.Read (argc, argv) || arg_help.Get() == true || arglist.Residuals().empty())
     {
-      std::cerr << "Exact image viewer (edisplay)."
-                << std::endl << "Version " VERSION
-                <<  " - Copyright (C) 2006 by René Rebe" << std::endl
-                << "Usage:" << std::endl;
+      cerr << "Exact image viewer (edisplay)."
+	   << endl << "Version " VERSION
+	   <<  " - Copyright (C) 2006 by René Rebe" << std::endl
+	   << "Usage:" << endl;
       
-      arglist.Usage (std::cerr);
+      arglist.Usage (cerr);
       return 1;
     }
   

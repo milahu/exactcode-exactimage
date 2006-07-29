@@ -214,7 +214,7 @@ parse_options () {
 		if in_list $pkg $with_options ; then
 		  eval WITH$(uppercase $pkg)=0
 		else
-		  echo "'$pkg' it not available!"
+		  echo "'$pkg' is not available!"
 		  : $(( ++errors ))
 		fi ;;
 	  --with-*)
@@ -225,7 +225,7 @@ parse_options () {
 		  [ "$value" = "no" ] && value=0
 		  eval WITH$(uppercase $pkg)=$value
 		else
-		  echo "'$pkg' it not available!"
+		  echo "'$pkg' is not available!"
 		  : $(( ++errors ))
 		fi ;;
 	  --enable-*)
@@ -395,7 +395,7 @@ pkgcheck () {
 		  libs="`grep LIBS= $file | sed 's/.* LIBS="\(.*\)".*/\1/'`"
 		  if ! $cc $incs $libs $file -o conftest.o \
 		           >>config.log 2>> config.log ; then
-			status_result "not avail"
+			status_result "no"
 		  else
 			found=1
 			ver="`./conftest.o 2>>config.log`"
@@ -405,7 +405,7 @@ pkgcheck () {
 	-config)
 		ver="`$pkg-config --version 2>/dev/null`"
 		if [ $? != 0 -o "$ver" = "" ] ; then
-		  status_result "not avail"
+		  status_result "no"
 		else
 		  incs="`$pkg-config --cflags`"
 		  libs="`$pkg-config --libs`"
@@ -415,7 +415,7 @@ pkgcheck () {
 	pkg-config)
 		ver="`pkg-config $pkg --modversion 2>/dev/null`"
 		if [ $? != 0 -o "$ver" = "" ] ; then
-		  status_result "not avail"
+		  status_result "no"
 		else
 		  incs="`pkg-config $pkg --cflags`"
 		  libs="`pkg-config $pkg --libs`"

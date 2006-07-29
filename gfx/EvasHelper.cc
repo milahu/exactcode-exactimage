@@ -23,6 +23,7 @@
  * --- GSMP-COPYRIGHT-NOTE-END ---
  */
 
+#include <endian.h>
 #include <iostream>
 
 #include "EvasHelper.hh"
@@ -116,7 +117,7 @@ void EvasImage::ApplyAlpha (uint8_t alpha)
   uint8_t* data_ptr = data;
   uint8_t* data_end = data + (iw * ih * 4);
 
-#ifndef __BIG_ENDIAN__
+#if __BYTE_ORDER != __BIG_ENDIAN
   data_ptr += 3;
 #endif
   
