@@ -15,12 +15,21 @@ public:
   bool Next ();
   bool Previous ();
 
-  int Run ();
+  int Run (bool opengl = false);
   
 protected:
   
   void Zoom (double factor);
   void Move (int _x, int _y);
+  
+  int Window2ImageX (int x);
+  int Window2ImageY (int y);
+  
+  void UpdateOSD (const std::string& str1, const std::string& str2);
+  void AlphaOSD (int a);
+  void TickOSD ();
+
+  void SetOSDZoom ();
   
 private:
   const std::vector<std::string>& images;
@@ -29,6 +38,12 @@ private:
   // Image
   Image* image;
   unsigned char* evas_data;
+  
+  // on screen display
+  EvasRectangle* evas_osd_rect;
+  EvasText* evas_osd_text1;
+  EvasText* evas_osd_text2;
+  Utility::Timer osd_timer;
   
   int zoom;
   

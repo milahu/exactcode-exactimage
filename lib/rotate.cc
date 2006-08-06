@@ -90,6 +90,7 @@ void flipX (Image& image)
 
 void flipY (Image& image)
 {
+  // TODO: 16bps
   int bytes = (image.w*image.spp*image.bps + 7) / 8;
   for (int y = 0; y < image.h / 2; ++y)
     {
@@ -104,6 +105,16 @@ void flipY (Image& image)
 	  *row1++ = *row2;
 	  *row2++ = v;
 	}
+    }
+}
+
+void shear (Image& image, double xangle, double yangle)
+{
+  if (xangle != 0.0)
+    {
+    }
+  if (yangle != 0.0)
+    {
     }
 }
 
@@ -221,30 +232,74 @@ void rot90 (Image& image, int angle)
 }
 
 
-void rotate (Image& image, int angle)
+void rotate (Image& image, double angle, Image::iterator background)
 {
-  int rot = angle % 360;
-  if (rot < 0)
-    rot += 360;
+  angle = fmod (angle, 360);
+  if (angle < 0)
+    angle += 360;
   
-  switch (rot)
-    {
-    case 0:
-      ; // NOP
-      break;
-    case 180: 
-      {
-	flipX (image);
-	flipY (image);
-      }
-      break;
-    case 90:
-      rot90 (image, 90);
-      break;
-    case 270:
-      rot90 (image, 270);
-      break;
-    default:
-      std::cerr << "Rotation angle not yet supported." << std::endl;
-    } 
+  if (angle == 0.0)
+    return;
+  
+  if (angle == 180.0) {
+    flipX (image);
+    flipY (image);
+    return;
+  }
+ 
+  if (angle == 270.0) {
+    rot90 (image, 270);
+    return;
+  }
+
+  // trivial code just for testing, to be optimized
+  
+  angle = angle / 180 * M_PI;
+  
+  const int xcent = image.w/2;
+  const int ycent = image.h/2;
+  
+  Image orig_image = image;
+  
+  image.data = (uint8_t*) malloc (image.Stride()*image.h);
+  Image::iterator it = image.begin();
+  Image::iterator orig_it = orig_image.begin();
+  
+  double cached_sin = sin (angle);;
+  double cached_cos = cos (angle);
+
+  for(int y = 0; y < image.h; ++y)
+      for(int x = 0; x < image.w; ++x)
+	{
+	  double ox =   (x-xcent) * cached_cos + (y-ycent) * cached_sin;
+	  double oy = - (x-xcent) * cached_sin + (y-ycent) * cached_cos;
+	  
+	  ox += xcent;
+	  oy += ycent;
+	  
+	  if (ox >= 0 && oy >= 0 &&
+	      ox < image.w && oy < image.h) {
+	    
+	    int oxx = (int)floor(ox);
+	    int oyy = (int)floor(oy);
+	    
+	    int oxx2 = std::min (oxx+1, image.w);
+	    int oyy2 = std::min (oyy+1, image.h);
+	    
+	    int xdist = (int) ((ox - oxx) * 256);
+	    int ydist = (int) ((oy - oyy) * 256);
+	    
+	    it.set ( (
+		      *orig_it.at (oxx,  oyy ) * (256-xdist) * (256-ydist) +
+		      *orig_it.at (oxx2, oyy ) * xdist       * (256-ydist) +
+		      *orig_it.at (oxx,  oyy2) * (256-xdist) * ydist +
+		      *orig_it.at (oxx2, oyy2) * xdist       * ydist
+		      ) /
+		     (256 * 256) );
+	  }
+	  else
+	    it.set (background);
+	  
+	  ++it;
+	}
 }

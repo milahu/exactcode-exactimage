@@ -4,13 +4,16 @@
 
 #include "Evas.h"
 #include "Evas_Engine_Software_X11.h"
+#include "Evas_Engine_GL_X11.h"
 
 #include <endian.h>
-#include <iostream>
 #include <algorithm>
+#include <iostream>
+#include <sstream>
 
 #include "config.h"
 #include "ArgumentList.hh"
+#include "Timer.hh"
 using namespace Utility;
 
 // display stuff
@@ -26,25 +29,41 @@ using namespace Utility;
 
 #include "edisplay.hh"
 
+#define DG 0x66, 0x66, 0x66
+#define LG 0x99, 0x99, 0x99
+
 static uint8_t evas_bgr_image_data[] = {
 #if __BYTE_ORDER != __BIG_ENDIAN
-  0x99, 0x99, 0x99, 0, 0x66, 0x66, 0x66, 0,
-  0x66, 0x66, 0x66, 0, 0x99, 0x99, 0x99, 0
+  LG, 0, DG, 0,
+  DG, 0, LG, 0
 #else
-  0, 0x99, 0x99, 0x99, 0, 0x66, 0x66, 0x66,
-  0, 0x66, 0x66, 0x66, 0, 0x99, 0x99, 0x99
+  0, LG, 0, DG,
+  0, DG, 0, LG
 #endif
 };
+
+#undef DG
+#undef LG
 
 using std::cout;
 using std::cerr;
 using std::endl;
 
+int Viewer::Window2ImageX (int x)
+{
+  return (x - evas_image->X() ) * 100 / zoom;
+}
+
+int Viewer::Window2ImageY (int y)
+{
+  return (y - evas_image->Y() ) * 100 / zoom;
+}
+
 void Viewer::Zoom (double f)
 {
   // to keep the view centered
-  int xcent = ( (evas->OutputWidth() / 2) - evas_image->X() ) * 100 / zoom ;
-  int ycent = ( (evas->OutputHeight() / 2) - evas_image->Y() ) * 100 / zoom ;
+  int xcent = Window2ImageX (evas->OutputWidth()/2);
+  int ycent = Window2ImageY (evas->OutputHeight()/2);
   
   int z = zoom;
   zoom = (int) (f * zoom);
@@ -53,6 +72,8 @@ void Viewer::Zoom (double f)
     ++zoom;
   else if (zoom <= 0)
     zoom = 1;
+  
+  SetOSDZoom ();
   
   Evas_Coord w = (Evas_Coord) (zoom * image->w / 100);
   Evas_Coord h = (Evas_Coord) (zoom * image->h / 100);
@@ -98,7 +119,44 @@ void Viewer::Move (int _x, int _y)
   evas_image->Move (x, y);
 }
 
-int Viewer::Run ()
+
+void Viewer::UpdateOSD (const std::string& str1, const std::string& str2)
+{
+  evas_osd_text1->Text (str1);
+  evas_osd_text2->Text (str2);
+  evas_osd_rect->Resize (std::max(evas_osd_text1->Width(), evas_osd_text2->Width()) + 4,
+			 evas_osd_text1->Height() + evas_osd_text2->Height() + 8);
+  AlphaOSD (0xFF);
+  osd_timer.Reset ();
+}
+
+void Viewer::AlphaOSD (int a)
+{
+  evas_osd_text1->Color (0xFF, 0xFF, 0xFF, a);
+  evas_osd_text2->Color (0xFF, 0xFF, 0xFF, a);
+  evas_osd_rect->Color (0x40, 0x40, 0x40, std::max (a-92, 0));
+}
+
+void Viewer::TickOSD ()
+{
+  const int d = osd_timer.Delta ();
+  const int ps = osd_timer.PerSecond ();
+  if (d > ps && d <= 2*ps) {
+    int a = std::max (0xFF - (d - ps) * 0xff / ps, 0);
+    AlphaOSD (a);
+  }
+}
+
+void Viewer::SetOSDZoom ()
+{
+  std::stringstream s1, s2;
+  s1 << "Zoom: " << zoom << "%";
+  s2 << "Anti-alias: " << (evas_image->SmoothScale() ? "yes" : "no");
+  
+  UpdateOSD (s1.str(), s2.str());
+}
+
+int Viewer::Run (bool opengl)
 {
   // TODO: move to the X11Helper ...
   
@@ -163,25 +221,51 @@ int Viewer::Run ()
   XSync(dpy, False);
   
   evas = new EvasCanvas ();
-  evas->OutputMethod ("software_x11");
-  evas->OutputSize (win_w, win_h);
-  evas->OutputViewport (0, 0, win_w, win_h);
-  
-  Evas_Engine_Info_Software_X11 *einfo;
-  
-  einfo = (Evas_Engine_Info_Software_X11*) evas->EngineInfo ();
-  
-  /* the following is specific to the engine */
-  einfo->info.display = dpy;
-  einfo->info.visual = visual;
-  einfo->info.colormap = attr.colormap;
-  einfo->info.drawable = win;
-  einfo->info.depth = depth;
-  einfo->info.rotation = 0;
-  einfo->info.debug = 0;
-  
-  evas->EngineInfo ( (Evas_Engine_Info*)einfo );
-  
+  if (!opengl)
+    {
+      evas->OutputMethod ("software_x11");
+      evas->OutputSize (win_w, win_h);
+      evas->OutputViewport (0, 0, win_w, win_h);
+      
+      Evas_Engine_Info_Software_X11* einfo;
+      
+      einfo = (Evas_Engine_Info_Software_X11*) evas->EngineInfo ();
+      
+      /* the following is specific to the engine */
+      einfo->info.display = dpy;
+      einfo->info.visual = visual;
+      einfo->info.colormap = attr.colormap;
+      einfo->info.drawable = win;
+      einfo->info.depth = depth;
+      einfo->info.rotation = 0;
+      einfo->info.debug = 0;
+      
+      evas->EngineInfo ( (Evas_Engine_Info*)einfo );
+    }
+  else
+    {
+      evas->OutputMethod ("gl_x11");
+      evas->OutputSize (win_w, win_h);
+      evas->OutputViewport (0, 0, win_w, win_h);
+      
+      Evas_Engine_Info_GL_X11* einfo;
+      
+      einfo = (Evas_Engine_Info_GL_X11*) evas->EngineInfo ();
+      
+      /* the following is specific to the engine */
+      einfo->info.display = dpy;
+      einfo->info.visual =
+	einfo->func.best_visual_get (dpy, DefaultScreen(dpy));
+      einfo->info.colormap =
+	einfo->func.best_colormap_get(dpy,DefaultScreen(dpy));
+
+      einfo->info.colormap = einfo->func.best_colormap_get(dpy, DefaultScreen(dpy));
+      einfo->info.drawable = win;
+      einfo->info.depth = depth;
+      
+      evas->EngineInfo ( (Evas_Engine_Info*)einfo );
+    }
+
   /* Setup */
   evas->FontPathPrepend ("/usr/X11/lib/X11/fonts/TTF/");
   evas->FontPathPrepend ("/usr/X11/lib/X11/fonts/TrueType/");
@@ -210,6 +294,27 @@ int Viewer::Run ()
   evas_bgr_image->SetData ((uint8_t*)evas_bgr_image_data);
   evas_bgr_image->Show ();
   
+  // OSD
+  
+  evas_osd_text1 = new EvasText (*evas);
+  evas_osd_text1->Layer (10);
+  evas_osd_text1->Move (4,4);
+  evas_osd_text1->Font ("Vera", 10);
+  evas_osd_text1->Show ();
+
+  evas_osd_text2 = new EvasText (*evas);
+  evas_osd_text2->Layer (10);
+  evas_osd_text2->Move (4,8 + evas_osd_text1->Height());
+  evas_osd_text2->Font ("Vera", 10);
+  evas_osd_text2->Show ();
+
+  evas_osd_rect = new EvasRectangle (*evas);
+  evas_osd_rect->Layer (5);
+  evas_osd_rect->Move (2,2);
+  evas_osd_rect->Show ();
+  
+  AlphaOSD (0);
+  
   bool image_loaded;
   image_loaded = Load ();
   if (!image_loaded)
@@ -218,6 +323,7 @@ int Viewer::Run ()
   XMapWindow (dpy, win);
 
   bool quit = false;
+  Utility::Timer timer;
   while (image_loaded && !quit)
     {
       // process X11 events ...
@@ -291,6 +397,29 @@ int Viewer::Run ()
 		  dnd_y = ev.xmotion.y;
 		  Move (dx, dy);
 		}
+	      else // no handled button, update OSD
+		{
+		  std::stringstream s1, s2;
+		  int x = Window2ImageX (ev.xmotion.x);
+		  int y = Window2ImageY (ev.xmotion.y);
+		  
+		  if (x <= image->w && y <= image->h) {
+		    uint16_t r, g, b;
+		    
+		    Image::iterator it = image->begin();
+		    it = it.at (x, y);
+		    (*it).getRGB (&r, &g, &b);
+		    
+		    s1 << "x: " << x << ", y: " << y;
+		    s2 << "r: " << std::hex << r << ", g: " << g << ", b: " << b;
+		  }
+		  else {
+		    s1 << "x: , y:";
+		    s2 << "r: , g: , b:";
+		  }
+		  
+		  UpdateOSD (s1.str(), s2.str());
+		}
 	      break;
 	    
 	    case KeyPress:
@@ -351,6 +480,8 @@ int Viewer::Run ()
 		  evas->DamageRectangleAdd (0, 0,
 					    evas->OutputWidth(),
 					    evas->OutputHeight());
+		  
+		  SetOSDZoom ();
 		  break;
 		  
 		case XK_q:
@@ -381,6 +512,7 @@ int Viewer::Run ()
 	      break;
 	    }
 	}
+      TickOSD ();
       evas->Render ();
       XFlush (dpy);
       usleep (10000);
@@ -471,7 +603,7 @@ bool Viewer::Load ()
   if (!evas_image) {
     evas_image = new EvasImage (*evas);
     evas_image->SmoothScale (false);
-    evas_image->Layer (5);
+    evas_image->Layer (1);
     evas_image->Move (0, 0);
     evas_image->Resize (image->w,image->h);
   } else {
@@ -529,6 +661,9 @@ int main (int argc, char** argv)
   Argument<bool> arg_help ("", "help",
                            "display this help text and exit");
   arglist.Add (&arg_help);
+  Argument<bool> arg_gl ("", "gl",
+			 "Utilize OpenGL for rendering");
+  arglist.Add (&arg_gl);
   
   // parse the specified argument list - and maybe output the Usage
   if (!arglist.Read (argc, argv) || arg_help.Get() == true || arglist.Residuals().empty())
@@ -543,5 +678,5 @@ int main (int argc, char** argv)
     }
   
   Viewer viewer(arglist.Residuals());
-  return viewer.Run ();
+  return viewer.Run (arg_gl.Get());
 }

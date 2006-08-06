@@ -222,8 +222,8 @@ public:
       case GRAY4:
 	value.gray = (ptr->gray >> (bitpos-3) & 0x0f) * 255/15;
 	break;
-    case GRAY8:
-    value.gray = ptr->gray;
+      case GRAY8:
+	value.gray = ptr->gray;
 	break;
       case GRAY16:
 	value.gray = ptr->gray16;
@@ -283,7 +283,7 @@ public:
       return *this;
     }
     
-    inline iterator& operator+ (const iterator& other) const {
+    inline iterator operator+ (const iterator& other) const {
       iterator tmp = *this;
       return tmp += other;
     }
@@ -353,7 +353,7 @@ public:
       return *this;
     }
     
-    inline iterator& operator* (const int v) const {
+    inline iterator operator* (const int v) const {
       iterator tmp = *this;
       return tmp *= v;
     }
@@ -547,11 +547,13 @@ public:
 	value.rgb.r = value.rgb.g = value.rgb.b = L;
 	break;
       case CMYK8:
-	value.cmyk.k = L; // TODO
+	// TODO:
+	value.cmyk.c = value.cmyk.m = value.cmyk.y = 0;
+	value.cmyk.k = L;
 	break;
       case YUV8:
-	value.yuv.y = L;
 	value.yuv.u = value.yuv.v = 0;
+	value.yuv.y = L;
  	break;
       }
     }
