@@ -21,17 +21,33 @@
 
 #include <tiffconf.h>
 #include <tiffio.h>
-
-#include <algorithm>
+#include <tiffio.hxx>
 
 #include "tiff.hh"
 
 #include "Colorspace.hh"
 
-bool TIFFLoader::readImage (FILE* file, Image& image)
+#include <algorithm>
+#include <iostream>
+
+bool TIFCodec::readImage (std::istream* stream, Image& image)
 {
   TIFF* in;
-  in = TIFFFdOpen(fileno(file), "", "r");
+  
+  // quick magic check
+  {
+    char a, b;
+    a = stream->get ();
+    b = stream->peek ();
+    stream->putback (a);
+    
+    int magic = (a << 8) | b;
+    
+    if (magic != TIFF_BIGENDIAN && magic != TIFF_LITTLEENDIAN)
+      return false;
+  }
+  
+  in = TIFFStreamOpen ("", stream);
   if (!in)
     return false;
   
@@ -123,11 +139,11 @@ bool TIFFLoader::readImage (FILE* file, Image& image)
   }
 
   TIFFClose (in);
-  
   return true;
 }
 
-bool TIFFLoader::writeImage (FILE* file, Image& image, int quality, const std::string& compress)
+bool TIFCodec::writeImage (std::ostream* stream, Image& image, int quality,
+			   const std::string& compress)
 {
   TIFF *out;
   uint32 rowsperstrip = (uint32) - 1;
@@ -158,7 +174,7 @@ bool TIFFLoader::writeImage (FILE* file, Image& image, int quality, const std::s
   }
   
 
-  out = TIFFFdOpen (fileno(file), "", "w");
+  out = TIFFStreamOpen ("", stream);
   if (out == NULL)
     return false;
    
@@ -210,4 +226,4 @@ bool TIFFLoader::writeImage (FILE* file, Image& image, int quality, const std::s
   return true;
 }
 
-TIFFLoader tiff_loader;
+TIFCodec tif_loader;

@@ -18,7 +18,7 @@
 #include <iostream>
 
 #include "Image.hh"
-#include "ImageLoader.hh"
+#include "Codecs.hh"
 
 #include "ArgumentList.hh"
 
@@ -69,7 +69,7 @@ int main (int argc, char* argv[])
   }
   
   Image image;
-  if (!ImageLoader::Read(arg_input.Get(), image)) {
+  if (!ImageCodec::Read(arg_input.Get(), image)) {
     std::cerr << "Error reading input file." << std::endl;
     return 1;
   }

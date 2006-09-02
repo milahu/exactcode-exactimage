@@ -14,15 +14,36 @@ static int InterlacedOffset[] = { 0, 4, 2, 1 };
 /* be read - offsets and jumps... */
 static int InterlacedJumps[] = { 8, 8, 4, 2 };
 
-bool GIFLoader::readImage (FILE* file, Image& image)
+static int GIFInputFunc (GifFileType* t, GifByteType* mem, int len)
 {
+  std::istream* stream = (std::istream*)t->UserData;
+  return stream->readsome ((char*)mem, len);
+}
+
+static int GIFOutputFunc (GifFileType* t, const GifByteType* mem, int len)
+{
+  std::ostream* stream = (std::ostream*)t->UserData;
+  stream->write ((char*)mem, len);
+  return len;
+}
+
+bool GIFCodec::readImage (std::istream* stream, Image& image)
+{
+  { // quick magic check
+    char buf [3];
+    stream->read (buf, sizeof (buf));
+    stream->seekg (0);
+    if (buf[0] != 'G' || buf[1] != 'I' || buf[2] != 'F')
+      return false;
+  }
+  
   GifFileType* GifFile;
   GifRecordType RecordType;
   GifByteType* Extension;
   ColorMapObject *ColorMap = NULL;
   int ExtCode;
   
-  if ((GifFile = DGifOpenFileHandle(fileno(file))) == NULL)
+  if ((GifFile = DGifOpen (stream, &GIFInputFunc)) == NULL)
     {
       PrintGifError();
       return false;
@@ -123,12 +144,13 @@ bool GIFLoader::readImage (FILE* file, Image& image)
   return true;
 }
 
-bool GIFLoader::writeImage (FILE* file, Image& image, int quality, const std::string& compress)
+bool GIFCodec::writeImage (std::ostream* stream, Image& image, int quality,
+			   const std::string& compress)
 {
   GifFileType* GifFile;
   GifByteType* Ptr;
   
-  if ((GifFile = EGifOpenFileHandle(fileno(file))) == NULL)
+  if ((GifFile = EGifOpen (stream, &GIFOutputFunc)) == NULL)
     {
       std::cerr << "Error preparing GIF file for writing." << std::endl;
       return false;
@@ -200,4 +222,4 @@ bool GIFLoader::writeImage (FILE* file, Image& image, int quality, const std::st
   return true;
 }
 
-GIFLoader gif_loader;
+GIFCodec gif_loader;

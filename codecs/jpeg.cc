@@ -21,67 +21,18 @@
 
 #include <iostream>
 
-/*
- * Include file for users of JPEG library.
- * You will need to have included system headers that define at least
- * the typedefs FILE and size_t before you can include jpeglib.h.
- * (stdio.h is sufficient on ANSI-conforming systems.)
- * You may also wish to include "jerror.h".
- */
-
 extern "C" {
 #include <jpeglib.h>
+#include <jerror.h>
 }
 
 /*
- * <setjmp.h> is used for the optional error recovery mechanism shown in
- * the second part of the example.
+ * <setjmp.h> is used for the optional error recovery mechanism
  */
 
 #include <setjmp.h>
 
 #include "jpeg.hh"
-
-/******************** JPEG COMPRESSION SAMPLE INTERFACE *******************/
-
-/* This half of the example shows how to feed data into the JPEG compressor.
- * We present a minimal version that does not worry about refinements such
- * as error recovery (the JPEG code will just exit() if it gets an error).
- */
-
-
-/*
- * IMAGE DATA FORMATS:
- *
- * The standard input image format is a rectangular array of pixels, with
- * each pixel having the same number of "component" values (color channels).
- * Each pixel row is an array of JSAMPLEs (which typically are unsigned chars).
- * If you are working with color data, then the color values for each pixel
- * must be adjacent in the row; for example, R,G,B,R,G,B,R,G,B,... for 24-bit
- * RGB color.
- *
- * For this example, we'll assume that this data structure matches the way
- * our application has stored the image in memory, so we can just pass a
- * pointer to our image buffer.  In particular, let's say that the image is
- * RGB color and is described by:
- */
-
-/******************** JPEG DECOMPRESSION SAMPLE INTERFACE *******************/
-
-/* This half of the example shows how to read data from the JPEG decompressor.
- * It's a bit more refined than the above, in that we show:
- *   (a) how to modify the JPEG library's standard error-reporting behavior;
- *   (b) how to allocate workspace using the library's memory manager.
- *
- * Just to make this example a little different from the first one, we'll
- * assume that we do not intend to put the whole image into an in-memory
- * buffer, but to send it line-by-line someplace else.  We need a one-
- * scanline-high JSAMPLE array as a work buffer, and we will let the JPEG
- * memory manager allocate it for us.  This approach is actually quite useful
- * because we don't need to remember to deallocate the buffer separately: it
- * will go away automatically when the JPEG object is cleaned up.
- */
-
 
 /*
  * ERROR HANDLING:
@@ -100,8 +51,7 @@ extern "C" {
  * establish the return point.  We want the replacement error_exit to do a
  * longjmp().  But we need to make the setjmp buffer accessible to the
  * error_exit routine.  To do this, we make a private extension of the
- * standard JPEG error handler object.  (If we were using C++, we'd say we
- * were making a subclass of the regular error handler.)
+ * standard JPEG error handler object.
  *
  * Here's the extended error handler struct:
  */
@@ -112,7 +62,7 @@ struct my_error_mgr {
   jmp_buf setjmp_buffer;	/* for return to caller */
 };
 
-typedef struct my_error_mgr * my_error_ptr;
+typedef struct my_error_mgr* my_error_ptr;
 
 /*
  * Here's the routine that will replace the standard error_exit method:
@@ -132,34 +82,200 @@ my_error_exit (j_common_ptr cinfo)
   longjmp(myerr->setjmp_buffer, 1);
 }
 
+/* *** source manager *** */
 
-/*
- * Sample routine for JPEG decompression.  We assume that the source file name
- * is passed in.  We want to return 1 on success, 0 on error.
- */
+typedef struct {
+  struct jpeg_source_mgr pub;	/* public fields */
 
-bool JPEGLoader::readImage (FILE* file, Image& image)
+  std::istream* stream;
+  JOCTET* buffer;		/* start of buffer */
+  bool start_of_file;	/* have we gotten any data yet? */
+} cpp_src_mgr;
+
+
+#define INPUT_BUF_SIZE  4096	/* choose an efficiently fread'able size */
+
+static void init_source (j_decompress_ptr cinfo)
 {
-  /* This struct contains the JPEG decompression parameters and pointers to
-   * working space (which is allocated as needed by the JPEG library).
-   */
-  struct jpeg_decompress_struct* cinfo = new jpeg_decompress_struct;
-  /* We use our private extension JPEG error handler.
-   * Note that this struct must live as long as the main JPEG parameter
-   * struct, to avoid dangling-pointer problems.
-   */
-  struct my_error_mgr jerr;
-  /* More stuff */
-  JSAMPROW buffer[1];		/* pointer to JSAMPLE row[s] */
+  cpp_src_mgr* src = (cpp_src_mgr*) cinfo->src;
+  src->start_of_file = true;
+}
 
+boolean fill_input_buffer (j_decompress_ptr cinfo)
+{
+  cpp_src_mgr* src = (cpp_src_mgr*) cinfo->src;
+  
+  size_t nbytes = src->stream->tellg ();
+  src->stream->read ((char*)src->buffer, INPUT_BUF_SIZE);
+  nbytes = (size_t)src->stream->tellg () - nbytes;
+  
+  if (nbytes <= 0) {
+    if (src->start_of_file)	/* Treat empty input file as fatal error */
+      ERREXIT(cinfo, JERR_INPUT_EMPTY);
+    WARNMS(cinfo, JWRN_JPEG_EOF);
+    /* Insert a fake EOI marker */
+    src->buffer[0] = (JOCTET) 0xFF;
+    src->buffer[1] = (JOCTET) JPEG_EOI;
+    nbytes = 2;
+  }
+  
+  src->pub.next_input_byte = src->buffer;
+  src->pub.bytes_in_buffer = nbytes;
+  src->start_of_file = FALSE;
+  
+  return TRUE;
+}
+
+
+void skip_input_data (j_decompress_ptr cinfo, long num_bytes)
+{
+  cpp_src_mgr* src = (cpp_src_mgr*) cinfo->src;
+
+  if (num_bytes > 0) {
+    while (num_bytes > (long) src->pub.bytes_in_buffer) {
+      num_bytes -= (long) src->pub.bytes_in_buffer;
+      (void) fill_input_buffer(cinfo);
+      /* note we assume that fill_input_buffer will never return FALSE,
+       * so suspension need not be handled.
+       */
+    }
+    src->pub.next_input_byte += (size_t) num_bytes;
+    src->pub.bytes_in_buffer -= (size_t) num_bytes;
+  }
+}
+
+void term_source (j_decompress_ptr cinfo)
+{
+  /* no work necessary here */
+}
+
+
+void cpp_stream_src (j_decompress_ptr cinfo, std::istream* stream)
+{
+  cpp_src_mgr* src;
+
+  if (cinfo->src == NULL) {	/* first time for this JPEG object? */
+    cinfo->src = (struct jpeg_source_mgr *)
+      (*cinfo->mem->alloc_small) ((j_common_ptr) cinfo, JPOOL_PERMANENT,
+				  sizeof(cpp_src_mgr));
+    src = (cpp_src_mgr*) cinfo->src;
+    src->buffer = (JOCTET *)
+      (*cinfo->mem->alloc_small) ((j_common_ptr) cinfo, JPOOL_PERMANENT,
+				  INPUT_BUF_SIZE * sizeof(JOCTET));
+  }
+
+  src = (cpp_src_mgr*) cinfo->src;
+  src->pub.init_source = init_source;
+  src->pub.fill_input_buffer = fill_input_buffer;
+  src->pub.skip_input_data = skip_input_data;
+  src->pub.resync_to_restart = jpeg_resync_to_restart; /* use default method */
+  src->pub.term_source = term_source;
+  
+  src->stream = stream;
+  
+  src->pub.bytes_in_buffer = 0; /* forces fill_input_buffer on first read */
+  src->pub.next_input_byte = NULL; /* until buffer loaded */
+}
+
+
+/* *** destination manager *** */
+
+typedef struct {
+  struct jpeg_destination_mgr pub; /* public fields */
+
+  std::ostream* stream;		/* target stream */
+  JOCTET* buffer;		/* start of buffer */
+} cpp_dest_mgr;
+
+#define OUTPUT_BUF_SIZE  4096	/* choose an efficiently fwrite'able size */
+
+
+void init_destination (j_compress_ptr cinfo)
+{
+  cpp_dest_mgr* dest = (cpp_dest_mgr*) cinfo->dest;
+
+  /* Allocate the output buffer --- it will be released when done with image */
+  dest->buffer = (JOCTET *)
+      (*cinfo->mem->alloc_small) ((j_common_ptr) cinfo, JPOOL_IMAGE,
+				  OUTPUT_BUF_SIZE * sizeof(JOCTET));
+
+  dest->pub.next_output_byte = dest->buffer;
+  dest->pub.free_in_buffer = OUTPUT_BUF_SIZE;
+}
+
+boolean empty_output_buffer (j_compress_ptr cinfo)
+{
+  cpp_dest_mgr* dest = (cpp_dest_mgr*) cinfo->dest;
+
+  dest->stream->write ((char*)dest->buffer, OUTPUT_BUF_SIZE);
+  if (!*dest->stream)
+    ERREXIT(cinfo, JERR_FILE_WRITE);
+
+  dest->pub.next_output_byte = dest->buffer;
+  dest->pub.free_in_buffer = OUTPUT_BUF_SIZE;
+
+  return TRUE;
+}
+
+
+void term_destination (j_compress_ptr cinfo)
+{
+  cpp_dest_mgr* dest = (cpp_dest_mgr*) cinfo->dest;
+  size_t datacount = OUTPUT_BUF_SIZE - dest->pub.free_in_buffer;
+
+  /* Write any data remaining in the buffer */
+  if (datacount > 0) {
+    dest->stream->write ((char*)dest->buffer, datacount);
+    if (!*dest->stream)
+      ERREXIT(cinfo, JERR_FILE_WRITE);
+  }
+  dest->stream->flush ();
+  
+  /* Make sure we wrote the output file OK */
+  if (!*dest->stream)
+    ERREXIT(cinfo, JERR_FILE_WRITE);
+}
+
+
+void cpp_stream_dest (j_compress_ptr cinfo, std::ostream* stream)
+{
+  cpp_dest_mgr* dest;
+  
+  /* first time for this JPEG object? */
+  if (cinfo->dest == NULL) {
+    cinfo->dest = (struct jpeg_destination_mgr *)
+      (*cinfo->mem->alloc_small) ((j_common_ptr) cinfo, JPOOL_PERMANENT,
+				  sizeof(cpp_dest_mgr));
+  }
+  
+  dest = (cpp_dest_mgr*) cinfo->dest;
+  dest->pub.init_destination = init_destination;
+  dest->pub.empty_output_buffer = empty_output_buffer;
+  dest->pub.term_destination = term_destination;
+  dest->stream = stream;
+}
+
+/* *** back on-topic *** */
+
+bool JPEGCodec::readImage (std::istream* stream, Image& image)
+{
+  {
+    // quick magic check
+    char buf [10];
+    stream->read (buf, sizeof (buf));
+    stream->seekg (0);
+    
+    if (buf[6] != 'J' || buf[7] != 'F' || buf[8] != 'I' || buf[9] != 'F')
+      return false;
+  }
+  
+  struct jpeg_decompress_struct* cinfo = new jpeg_decompress_struct;
+  
+  struct my_error_mgr jerr;
+  
+  JSAMPROW buffer[1];		/* pointer to JSAMPLE row[s] */
   int row_stride;		/* physical row width in output buffer */
   
-  /* In this example we want to open the input file before doing anything else,
-   * so that the setjmp() error recovery below can assume the file is open.
-   * VERY IMPORTANT: use "b" option to fopen() if you are on a machine that
-   * requires it in order to read binary files.
-   */
-
   /* Step 1: allocate and initialize JPEG decompression object */
 
   /* We set up the normal JPEG error routines, then override error_exit. */
@@ -170,42 +286,28 @@ bool JPEGLoader::readImage (FILE* file, Image& image)
     /* If we get here, the JPEG code has signaled an error.
      * We need to clean up the JPEG object, close the input file, and return.
      */
-    jpeg_destroy_decompress(cinfo);
+    jpeg_destroy_decompress (cinfo);
     return false;
   }
-  /* Now we can initialize the JPEG decompression object. */
-  jpeg_create_decompress(cinfo);
-
+  
+  jpeg_create_decompress (cinfo);
+  
   /* Step 2: specify data source (eg, a file) */
-
-  jpeg_stdio_src(cinfo, file);
+  
+  cpp_stream_src (cinfo, stream);
 
   /* Step 3: read file parameters with jpeg_read_header() */
 
-  (void) jpeg_read_header(cinfo, TRUE);
-  /* We can ignore the return value from jpeg_read_header since
-   *   (a) suspension is not possible with the stdio data source, and
-   *   (b) we passed TRUE to reject a tables-only JPEG file as an error.
-   * See libjpeg.doc for more info.
-   */
-
+  jpeg_read_header(cinfo, TRUE);
+  
   /* Step 4: set parameters for decompression */
   
-  cinfo->buffered_image = TRUE;    /* select buffered-image mode */
+  cinfo->buffered_image = TRUE; /* select buffered-image mode */
   
   /* Step 5: Start decompressor */
 
-  (void) jpeg_start_decompress(cinfo);
-  /* We can ignore the return value since suspension is not possible
-   * with the stdio data source.
-   */
-
-  /* We may need to do some setup of our own at this point before reading
-   * the data.  After jpeg_start_decompress() we have the correct scaled
-   * output image dimensions available, as well as the output colormap
-   * if we asked for color quantization.
-   * In this example, we need to make an output work buffer of the right size.
-   */ 
+  (void) jpeg_start_decompress (cinfo);
+  
   /* JSAMPLEs per row in output buffer */
   row_stride = cinfo->output_width * cinfo->output_components;
 
@@ -235,9 +337,6 @@ bool JPEGLoader::readImage (FILE* file, Image& image)
   /* Step 6: while (scan lines remain to be read) */
   /*           jpeg_read_scanlines(...); */
 
-  /* Here we use the library's state variable cinfo.output_scanline as the
-   * loop counter, so that we don't have to keep track ourselves.
-   */
   while (! jpeg_input_complete(cinfo)) {
     jpeg_start_output(cinfo, cinfo->input_scan_number);
     while (cinfo->output_scanline < cinfo->output_height) {
@@ -274,11 +373,12 @@ bool JPEGLoader::readImage (FILE* file, Image& image)
   }
   image.priv_data = (void*) cinfo; // keep for writing, of course a "HACK"
 #endif
-  /* And we're done! */
+  
   return true;
 }
 
-bool JPEGLoader::writeImage (FILE* file, Image& image, int quality, const std::string& compress)
+bool JPEGCodec::writeImage (std::ostream* stream, Image& image, int quality,
+			    const std::string& compress)
 {
   struct jpeg_compress_struct cinfo;
   struct jpeg_error_mgr jerr;
@@ -289,8 +389,8 @@ bool JPEGLoader::writeImage (FILE* file, Image& image, int quality, const std::s
   cinfo.err = jpeg_std_error(&jerr);
   jpeg_create_compress(&cinfo);
 
-  jpeg_stdio_dest(&cinfo, file);
-
+  cpp_stream_dest (&cinfo, stream);
+  
   if (image.bps == 8 && image.spp == 3)
     cinfo.in_color_space = JCS_RGB;
   else if (image.bps == 8 && image.spp == 1)
@@ -373,4 +473,4 @@ bool JPEGLoader::writeImage (FILE* file, Image& image, int quality, const std::s
   return true;
 }
 
-JPEGLoader jpeg_loader;
+JPEGCodec jpeg_loader;

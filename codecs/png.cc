@@ -8,29 +8,38 @@
 
 #include <iostream>
 
-#if 0
-#define PNG_BYTES_TO_CHECK 4
-int check_if_png(char *file_name, FILE **fp)
+void stdstream_read_data(png_structp png_ptr,
+			 png_bytep data, png_size_t length)
 {
-   char buf[PNG_BYTES_TO_CHECK];
-
-   /* Open the prospective PNG file. */
-   if ((*fp = fopen(file_name, "rb")) == NULL)
-      return 0;
-
-   /* Read in some of the signature bytes */
-   if (fread(buf, 1, PNG_BYTES_TO_CHECK, *fp) != PNG_BYTES_TO_CHECK)
-      return 0;
-
-   /* Compare the first PNG_BYTES_TO_CHECK bytes of the signature.
-      Return nonzero (true) if they match */
-
-   return(!png_sig_cmp(buf, (png_size_t)0, PNG_BYTES_TO_CHECK));
+  std::istream* stream = (std::istream*) png_get_io_ptr (png_ptr);
+  stream->read ((char*)data, length);
 }
-#endif
 
-bool PNGLoader::readImage (FILE* file, Image& image)
+void stdstream_write_data(png_structp png_ptr,
+			  png_bytep data, png_size_t length)
 {
+  std::ostream* stream = (std::ostream*) png_get_io_ptr (png_ptr);
+  stream->write ((char*)data, length);
+}
+
+void stdstream_flush_data(png_structp png_ptr)
+{
+  std::ostream* stream = (std::ostream*) png_get_io_ptr (png_ptr);
+  stream = stream;
+}
+
+
+bool PNGCodec::readImage (std::istream* stream, Image& image)
+{
+  { // quick magic check
+    char buf [4];
+    stream->read (buf, sizeof (buf));
+    int cmp = png_sig_cmp ((png_byte*)buf, (png_size_t)0, sizeof (buf));
+    stream->seekg (0);
+    if (cmp != 0)
+      return false;
+  }
+  
   png_structp png_ptr;
   png_infop info_ptr;
   png_uint_32 width, height;
@@ -63,8 +72,8 @@ bool PNGLoader::readImage (FILE* file, Image& image)
     return 0;
   }
   
-  /* Set up the input control if you are using standard C streams */
-  png_init_io(png_ptr, file);
+  /* Set up our STL stream input control */ 
+  png_set_read_fn (png_ptr, stream, &stdstream_read_data);
   
   ///* If we have already read some of the signature */
   //png_set_sig_bytes(png_ptr, sig_read);
@@ -184,7 +193,8 @@ bool PNGLoader::readImage (FILE* file, Image& image)
   return true;
 }
 
-bool PNGLoader::writeImage (FILE* file, Image& image, int quality, const std::string& compress)
+bool PNGCodec::writeImage (std::ostream* stream, Image& image, int quality,
+			   const std::string& compress)
 {
   png_structp png_ptr;
   png_infop info_ptr;
@@ -219,8 +229,8 @@ bool PNGLoader::writeImage (FILE* file, Image& image, int quality, const std::st
   
   png_info_init (info_ptr);
   
-  /* Set up the input control if you are using standard C streams */
-  png_init_io(png_ptr, file);
+  /* Set up our STL stream output control */ 
+  png_set_write_fn (png_ptr, stream, &stdstream_write_data, &stdstream_flush_data);
   
   ///* If we have already read some of the signature */
   //png_set_sig_bytes(png_ptr, sig_read);
@@ -269,4 +279,4 @@ bool PNGLoader::writeImage (FILE* file, Image& image, int quality, const std::st
   return true;
 }
 
-PNGLoader png_loader;
+PNGCodec png_loader;
