@@ -20,52 +20,84 @@
  * can even be used from C as well as SWIG script language bindings.
  *
  * We decided to map the library internals in an non-OO (Object
- * Oriented) way in order to archive most flexible external
- * language choice possible.
+ * Oriented) way in order to archive the most flexible external
+ * language choice possible and not to hold of refactoring from
+ * time to time.
  *
  * (People demanding a detailed and Object Oriented interface
  *  can still choose to use the fine grained intern C++ API
- *  [which however is not set in stone yet].)
+ *  [which however is not set in stone {at least not yet}].)
  */
 
+class Image; // just forward, never ever care about the internal layout
+
+// instanciate new image class
+Image* newImage ();
+
+// destroy image instance
+void deleteImage (Image* image);
+
+
+// decode image from memory data of size n
 #ifdef SWIG
-%module exactimage
-%{
+%apply (char *STRING, int LENGTH) { (char *data, int n) };
 #endif
+bool decodeImage (Image* image, char* data, int n);
 
-#include <iostream>
+// decode image from given filename
+bool decodeImageFile (Image* image, const char* filename);
 
-class Image; // just forward
 
-// from / to memory
-bool decodeImage (Image& image, const char* filename);
-bool ecodeImage (Image& image, const char* filename);
-
-// from / to file
-bool decodeImageFile (Image& image, const char* filename);
-bool ecodeImageFile (Image& image, const char* filename);
-
-// TODO: splitImage
-//       colorspaceImage
-//       normalizeImage
-//       scaleImage
-//       scaleNearestImage
-//       scaleBilinearImage
-//       scaleBicubicImage
-//       scaleBoxImage
-//       scaleDDTImage
-//       shearImage
-
-//       flipImage
-//       flopImage
-//       rotateImage
-
-//       ditherFloydSteinbergImage
-//       ditherRiemersmaImage
-
-//       edgeImage 
-//       descewImage
+// encode image to memory, the data is newly allocated and returned
+// return 0 i the image could not be decoded
 
 #ifdef SWIG
- %}
+#if 0
+%cstring_output_allocate_size( char ** s, int *slen, free(*$1))
+#else
+ // THIS WORKS AROUND WHAT I BELIVE IS A SWIG BUG !!!
+ // %typemap(perl5,argout) (char **s, len *slen)  {
+ // if (*$1) {
+ //   $result = sv_newmortal();
+ //   sv_setpvn ($result, (*$1)->data, (*$1)->len);
+ // }
+ // else
+ //   $result = &PL_sv_undef;
+ // argvi++;
+%typemap(in, numinputs=0) (char** s, int* slen) (char* a, int b) {
+  $1 = &a;
+  $2 = &b;
+}
+%typemap(argout) (char** s, int* slen) {
+  $result = sv_newmortal();
+  if (*$1 && *$2) {
+    sv_setpvn ($result, *$1, *$2);
+  } else {
+    sv_setsv($result, &PL_sv_undef);
+  }
+  argvi++;
+  XSRETURN(argvi);
+};
 #endif
+#endif
+  void encodeImage (char **s, int *slen,
+		    Image* image, const char* codec, int quality,
+		    const char* compression);
+
+// encode image into specified filename
+bool encodeImageFile (Image* image, const char* filename,
+		      int quality, const char* compression);
+
+
+// image properties
+int imageChannels (Image* image);
+int imageChannelDepth (Image* image);
+
+int imageWidth (Image* image);
+int imageHeight (Image* image);
+
+int imageXres (Image* image);
+int imageYres (Image* image);
+
+// image manipulation
+void imageRotate (Image* image, double angle);
