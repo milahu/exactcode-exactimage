@@ -8,6 +8,12 @@
 #include <Codecs.hh>
 
 #include <rotate.hh>
+#include <scale.hh>
+
+#include <Colorspace.hh>
+
+#include <optimize2bw.hh>
+#include <empty-page.hh>
 
 #include <api.hh>
 
@@ -90,6 +96,15 @@ int imageYres (Image* image)
   return image->yres;
 }
 
+void imageSetXres (Image* image, int xres)
+{
+  image->xres = xres;
+}
+
+void imageSetYres (Image* image, int yres)
+{
+  image->yres = yres;
+}
 
 // image manipulation
 
@@ -99,3 +114,39 @@ void imageRotate (Image* image, double angle)
 {
   rotate (*image, angle, background);
 }
+
+void imageScale (Image* image, double factor)
+{
+  bilinear_scale (*image, factor, factor);
+}
+
+void imageBoxScale (Image* image, double factor)
+{
+  box_scale (*image, factor, factor);
+}
+
+void imageOptimize2BW (Image* image, int low, int high,
+		       int threshold,
+		       int radius, double sd)
+{
+  optimize2bw (*image, low, high, 0, // sloppy thr
+	       radius, sd);
+  // optimize does not do this itself anymore
+  colorspace_gray8_to_gray1 (*image, threshold);
+}
+
+bool imageIsEmpty (Image* image, double percent, int margin)
+{
+  return detect_empty_page (*image, percent, margin);
+}
+
+#ifdef WITHBARDECODE
+
+#include "bardecode.hh"
+
+void imageDecodeBarcodes (Image* image)
+{
+  decodeBarcodes (*image);
+}
+
+#endif

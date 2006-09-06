@@ -402,7 +402,7 @@ headercheck () {
   return $errors
 }
 
-# Check whether the specifid package is install.
+# Check whether the specifid package is installed.
 #	pkgcheck pkg pkg 'mode' PKG-WITH-VAR [ 'mode' flags ] [ atleast, ... ] [ version ]
 # e.g:	pkgcheck pkg -config          PKG atleast     0.9.9
 #

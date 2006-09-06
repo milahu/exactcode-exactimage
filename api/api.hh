@@ -29,6 +29,8 @@
  *  [which however is not set in stone {at least not yet}].)
  */
 
+#include "config.h"
+
 class Image; // just forward, never ever care about the internal layout
 
 // instanciate new image class
@@ -99,5 +101,23 @@ int imageHeight (Image* image);
 int imageXres (Image* image);
 int imageYres (Image* image);
 
+void imageSetXres (Image* image, int xres);
+void imageSetYres (Image* image, int yres);
+
+
 // image manipulation
 void imageRotate (Image* image, double angle);
+void imageScale (Image* image, double factor);
+void imageBoxScale (Image* image, double factor);
+
+// advanced all-in-one algorithms
+void imageOptimize2BW (Image* image, int low, int high,
+		       int threshold,
+		       int radius, double standard_deviation);
+// remeber the margin must be a multiple of 8!
+bool imageIsEmpty (Image* image, double percent, int margin);
+
+#ifdef WITHBARDECODE
+// commercial bardecode
+void imageDecodeBarcodes (Image* image);
+#endif
