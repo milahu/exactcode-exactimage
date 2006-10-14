@@ -140,13 +140,25 @@ bool imageIsEmpty (Image* image, double percent, int margin)
   return detect_empty_page (*image, percent, margin);
 }
 
-#ifdef WITHBARDECODE
+#if WITHBARDECODE == 1
 
 #include "bardecode.hh"
 
-void imageDecodeBarcodes (Image* image)
+char** imageDecodeBarcodes (Image* image, const char* codes,
+			    int min_length, int max_length)
 {
-  decodeBarcodes (*image);
+  std::vector<std::string> ret = 
+    decodeBarcodes (*image, codes, min_length, max_length);
+  
+  char** cret = (char**)malloc (sizeof(char*) * (ret.size()+1));
+  
+  int i = 0;
+  for (std::vector<std::string>::iterator it = ret.begin();
+       it != ret.end(); ++it)
+    cret[i++] = strdup (it->c_str());
+  cret[i] = 0;
+  
+  return (char**)cret;
 }
 
 #endif

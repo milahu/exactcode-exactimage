@@ -186,6 +186,9 @@ class EvasBase {
     evas_object_color_set (ob, r, g, b, a);
   }
 
+  void GetColor (int* r, int* g, int* b, int* a) {
+    evas_object_color_get (ob, r, g, b, a);
+  }
   
   void Layer (int l) {
     evas_object_layer_set (ob, l);
@@ -327,6 +330,10 @@ class EvasText : public EvasBase {
   }
   void Text (const std::string& text) {
     evas_object_text_text_set (ob, text.c_str () );
+  }
+  
+  std::string GetText () {
+    return std::string (evas_object_text_text_get (ob));
   }
   
   // TODO: set height and font family ...
