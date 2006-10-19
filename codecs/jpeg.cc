@@ -1,4 +1,3 @@
-
 /*
  * Copyright (C) 2005 René Rebe
  *           (C) 2005 Archivista GmbH, CH-8042 Zuerich
@@ -106,7 +105,12 @@ boolean fill_input_buffer (j_decompress_ptr cinfo)
   cpp_src_mgr* src = (cpp_src_mgr*) cinfo->src;
   
   size_t nbytes = src->stream->tellg ();
+
   src->stream->read ((char*)src->buffer, INPUT_BUF_SIZE);
+  // if only a partial buffer was read, reset the state to be able
+  // to get the new file position
+  if (!*src->stream)
+    src->stream->clear();
   nbytes = (size_t)src->stream->tellg () - nbytes;
   
   if (nbytes <= 0) {
@@ -390,12 +394,16 @@ bool JPEGCodec::writeImage (std::ostream* stream, Image& image, int quality,
   jpeg_create_compress(&cinfo);
 
   cpp_stream_dest (&cinfo, stream);
-  
+
+  cinfo.in_color_space = JCS_UNKNOWN;
   if (image.bps == 8 && image.spp == 3)
     cinfo.in_color_space = JCS_RGB;
   else if (image.bps == 8 && image.spp == 1)
     cinfo.in_color_space = JCS_GRAYSCALE;
-  else {
+  else if (image.bps == 8 && image.spp == 4)
+    cinfo.in_color_space = JCS_CMYK;
+
+  if (cinfo.in_color_space == JCS_UNKNOWN) {
     std::cerr << "Unhandled bps/spp combination." << std::endl;
     jpeg_destroy_compress(&cinfo);
     return false;

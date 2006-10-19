@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 . config/functions
 
@@ -8,7 +8,7 @@ with_options="x11 evas libjpeg libtiff libpng libungif jasper openexr lcms barde
 PACKAGE="exact-image"
 VERSION_MAJOR=0
 VERSION_MINOR=2
-VERSION_MICRO=3
+VERSION_MICRO=4
 
 init
 
@@ -29,8 +29,16 @@ features are vital for macosd you need to update to a more recent compiler first
 headercheck c++ iostream string iostream sstream fstream || \
 	status_error "Not all tested STL headers are present - please install them."
 
-pkgcheck evas -config EVAS atleast 0.9.9
 pkgcheck x11 compile X11 atleast 11.0
+if ! pkgcheck evas -config EVAS atleast 0.9.9; then
+	cat <<-EOT
+
+		Enlightenment Evas was not found - edisplay is disabled.
+		Evas can be obtained from: www.enlightenment.org
+
+EOT
+fi
+
 
 pkgcheck libjpeg header LIBJPEG cc jconfig.h
 pkgcheck libtiff header LIBTIFF c++ tiff.h
@@ -62,4 +70,3 @@ pkgcheck perl shell PERL 'perl -version 2>/dev/null | sed -n "s/This is perl, v\
 	PERLINCS=`perl -MExtUtils::Embed -e ccopts`
 
 save
-

@@ -1,11 +1,10 @@
-
 include build/top.make
 
 BINARY = ExactImage
 BINARY_EXT = $(X_DYNEXT)
 DEPS = $(lib_BINARY) $(codecs_BINARY) $($(X_MODULE)_OUTPUT)/api-perl-wrap.cc
 
-CPPFLAGS += -I api $(PERLINCS)
+$(X_MODULE)_CXXFLAGS := -I api $(PERLINCS)
 
 $($(X_MODULE)_OUTPUT)/api-perl-wrap.cc: $(X_MODULE)/api.hh $(X_MODULE)/api-swig.hh
 	$(Q)echo "  SWIG      $($(X_MODULE)_OUTPUT)"
@@ -24,4 +23,3 @@ install:: $($(X_MODULE)_BINARY)
 	$(Q)echo "INSTALL PERL module $($(X_MODULE)_OUTPUT)/..."
 	$(Q)mkdir -p $(libdir)/perl5/site_perl/
 	$(Q)install $($(X_MODULE)_OUTPUT)/ExactImage.pm $($(X_MODULE)_BINARY) $(libdir)/perl5/site_perl/
-
