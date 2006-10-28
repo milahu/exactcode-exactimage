@@ -1,4 +1,3 @@
-
 /*
  * The ExactImage stable external API for use with SWIG.
  * Copyright (C) 2006 René Rebe, Archivista
@@ -86,12 +85,12 @@ bool decodeImageFile (Image* image, const char* filename);
 #endif
 #endif
   void encodeImage (char **s, int *slen,
-		    Image* image, const char* codec, int quality,
-		    const char* compression);
+		    Image* image, const char* codec, int quality = 100,
+		    const char* compression = "");
 
 // encode image into specified filename
 bool encodeImageFile (Image* image, const char* filename,
-		      int quality, const char* compression);
+		      int quality = 100, const char* compression = "");
 
 
 // image properties
@@ -101,22 +100,32 @@ int imageChannelDepth (Image* image);
 int imageWidth (Image* image);
 int imageHeight (Image* image);
 
+// returns the name of the image colorspace such as gray, gray2, gray4, rgb8, rgb16, cymk8, cymk16 ...
+char* imageColorspace (Image* image);
+
+// returns X and Y resolution
 int imageXres (Image* image);
 int imageYres (Image* image);
 
+// set X and Y resolution
 void imageSetXres (Image* image, int xres);
 void imageSetYres (Image* image, int yres);
 
 
 // image manipulation
+
+// transforms the image into a new target colorspace - the names are the same as returned by
+// imageColorspace, might return false if the conversion was not possible
+bool imageConvertColorspace (Image* image, const char* target_colorspace);
 void imageRotate (Image* image, double angle);
 void imageScale (Image* image, double factor);
 void imageBoxScale (Image* image, double factor);
 
 // advanced all-in-one algorithms
-void imageOptimize2BW (Image* image, int low, int high,
-		       int threshold,
-		       int radius, double standard_deviation);
+void imageOptimize2BW (Image* image, int low = 0, int high = 255,
+		       int threshold = 170,
+		       int radius = 3, double standard_deviation = 2.3,
+		       int target_dpi = 0);
 // remeber the margin must be a multiple of 8!
 bool imageIsEmpty (Image* image, double percent, int margin);
 
@@ -126,7 +135,7 @@ bool imageIsEmpty (Image* image, double percent, int margin);
 // CODE39|CODE128|CODE25|EAN13|EAN8|UPCA|UPCE
 // case doesn't matter
 // 
-// returned is an alternatinv array of codes and types, like
+// returned is an alternating array of codes and types, like
 // "1234", "EAN", "5678", "CODE128", ...
 #ifdef SWIG
 // Creates a new Perl array and places a NULL-terminated char ** into it

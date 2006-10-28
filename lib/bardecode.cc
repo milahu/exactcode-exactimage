@@ -1,4 +1,3 @@
-
 /*
  * Bardecode frontend with ExactImage image i/o backend."
  * Copyright (C) 2006 René Rebe for Archivista
@@ -61,60 +60,86 @@ extern "C" { // missing in the library header ...
 
 using namespace Utility;
 
-std::vector<std::string> decodeBarcodes (Image& image, const std::string& codes,
+const bool debug = false;
+
+std::vector<std::string> decodeBarcodes (Image& im, const std::string& codes,
 					 int min_length, int max_length)
 {
   uint16_t i;
+  
+  // a copy we can mangle
+  Image image;
+  
+  // yeah - our annoying default copy ownership migration bits again ..
+  image = im;
+  im.data = image.data;
+  image.data = 0;
+  image.New (image.w, image.h);
+  memcpy (image.data, im.data, image.Stride()*image.h);
+  
+  if (image.xres == 0)
+    image.xres = 300; // passed down the lib ...
   
   // the barcode library does not support such a high bit-depth
   if (image.bps == 16)
     colorspace_16_to_8 (image);
   
   // the library interface only handles one channel data
-  if (image.spp == 3)
+  if (image.spp == 3) // color crashes the library more often than not
     colorspace_rgb8_to_gray8 (image);
   
-  // testing showed the library does not like 2bps, so upscale it
-//  if (image.bps == 2)
-//    colorspace_gray2_to_gray4 (image);
-
-  // we have a 1, 4 or 8 bits per pixel GRAY image, now
-
-#if 0
+  // the library does not appear to like 2bps ?
+  if (image.bps == 2)
+    colorspace_grayX_to_gray8 (image);
+  
+  // now we have a 1, 4 or 8 bits per pixel GRAY image
+  
+  //ImageCodec::Write ("dump.tif", image, 90, "");
+  
   // The bardecode library is documented to require a 4 byte row
   // allignment. To conform this a custom allocated bitmap would
   // be required which would either require a complete Image class
   // rewrite or a extremely costly allocation and copy at this
-  // location. Testing showed it worked without this allignment.
+  // location. Depending on the moon this is required or not.
   
-  int stride = image.Stride ();
-  std::cerr << "Stride: " << stride << std::endl;
-  stride += stride % 4 > 0 ? 4 - stride % 4 : 0;
-  std::cerr << "Stride: " << stride << std::endl;
-
-  uint8_t* bitmap = (uint8_t*) malloc (stride * image.h);
-  uint8_t* bitmap_ptr = bitmap;
-
-  Image::iterator it = image.begin (); 
-  for (int y = 0; y < image.h; ++y) {
-		uint8_t z = 0;
-    for (int x = 0; x < image.w; ++x) {
-      *it; // dereference for memory access
-      uint8_t l = it.getL();
-			z <<= 1;
-      if (l > 127)
-				z |= 1;
-			if (x % 8 == 7)
-	      *bitmap_ptr++ = z;
-			++it;
+  uint8_t* malloced_data = image.data;
+  {
+    // required alignments
+    const int base_align = 4;
+    const int stride_align = 4;
+    
+    int stride = image.Stride ();
+    int new_stride = (stride + stride_align - 1) / stride_align * stride_align;
+    
+    // realloc the data to the maximal working set of memory we
+    // might have to work with in the worst-case
+    
+    image.data = (uint8_t*) realloc (image.data, new_stride * image.h + base_align);
+    malloced_data = image.data;
+    uint8_t* new_data = (uint8_t*) (((long)image.data + base_align - 1) & ~(base_align-1));
+    
+    if (debug) {
+      std::cerr << "  stride: " << stride << " aligned: " << new_stride << std::endl;
+      std::cerr << "  @: " << (void*) image.data
+		<< " aligned: " << (void*) new_data << std::endl;
     }
-    int remainder = 8 - image.w % 8;
-    if (remainder != 8)
-      *bitmap_ptr = z << remainder;
-    bitmap_ptr = bitmap + stride * y;
+    
+    if (stride != new_stride || image.data != new_data)
+      {
+	if (debug)
+	  std::cerr << "  moving data ..." << std::endl;
+	
+	for (int y = image.h-1; y >= 0; --y) {
+	  memmove (new_data + y*new_stride, image.data + y*stride, stride);
+	  memset (new_data + y*new_stride + stride, 0xff, new_stride-stride);
+       }
+	
+	// store new stride == width (@ 8bit gray)
+	image.w = new_stride * 8 / image.bps;
+	image.data = new_data;
+      }
   }
-#endif
-
+  
   // call into the barcode library
   void* hBarcode = STCreateBarCodeSession ();
   
@@ -126,13 +151,12 @@ std::vector<std::string> decodeBarcodes (Image& image, const std::string& codes,
   STSetParameter (hBarcode, ST_READ_EAN8, &i);
   STSetParameter (hBarcode, ST_READ_UPCA, &i);
   STSetParameter (hBarcode, ST_READ_UPCE, &i);
-  i = 1;
   
   // parse the code list
   std::string c (codes);
-  std::transform (c.begin(), c.end(), c.begin(), tolower);
   std::string::size_type it = 0;
   std::string::size_type it2;
+  i = 1;
   do
     {
       it2 = c.find ('|', it);
@@ -160,19 +184,49 @@ std::vector<std::string> decodeBarcodes (Image& image, const std::string& codes,
 	    STSetParameter(hBarcode, ST_READ_UPCA, &i);
 	  else if (code == "upce")
 	    STSetParameter(hBarcode, ST_READ_UPCE, &i);
+          else if (code == "any") {
+	      STSetParameter (hBarcode, ST_READ_CODE39, &i);
+	      STSetParameter (hBarcode, ST_READ_CODE128, &i);
+	      STSetParameter (hBarcode, ST_READ_CODE25, &i);
+	      STSetParameter (hBarcode, ST_READ_EAN13, &i);
+	      STSetParameter (hBarcode, ST_READ_EAN8, &i);
+	      STSetParameter (hBarcode, ST_READ_UPCA, &i);
+	      STSetParameter (hBarcode, ST_READ_UPCE, &i);
+	  }
 	  else
 	    std::cerr << "Unrecognized barcode type: " << code << std::endl;
 	}
     }
   while (it2 != std::string::npos);
   
-  i = min_length;
-  STSetParameter (hBarcode, ST_MIN_LEN, &i);
-  i = max_length;
-  STSetParameter (hBarcode, ST_MAX_LEN, &i);
+  // only set if non-zero, otherwise CODE39 with chars does
+  // not appear to work quite right
+  if (min_length) {
+    i = min_length;
+    STSetParameter (hBarcode, ST_MIN_LEN, &i);
+  }
   
-  i = 1;
-  STSetParameter(hBarcode, ST_MULTIPLE_READ, &i);
+  if (max_length) {
+    i = max_length;
+    STSetParameter (hBarcode, ST_MAX_LEN, &i);
+  }
+  
+  if (false) // the library has defaults?
+    {
+      i = 15; // all directions
+      STSetParameter(hBarcode, ST_ORIENTATION_MASK, &i);
+      
+      i = 1;
+      STSetParameter(hBarcode, ST_MULTIPLE_READ, &i);
+      
+      i = 20;
+      STSetParameter(hBarcode, ST_NOISEREDUCTION, &i);
+      i = 1;
+      STSetParameter(hBarcode, ST_DESPECKLE, &i);
+      
+      i = 166;
+      STSetParameter(hBarcode, ST_CONTRAST, &i);
+    }
   
   BITMAP bbitmap;
   bbitmap.bmType = 1; // bitmap type version, fixed v1
@@ -180,33 +234,39 @@ std::vector<std::string> decodeBarcodes (Image& image, const std::string& codes,
   bbitmap.bmHeight = image.h;
   bbitmap.bmWidthBytes = image.Stride();
   bbitmap.bmPlanes = 1; // the library is documented to only take 1
-  bbitmap.bmBitsPixel = image.bps; // 1, 4 and 8 appeared to work
+  bbitmap.bmBitsPixel = image.bps * image.spp; // 1, 4 and 8 appeared to work
   bbitmap.bmBits = image.data; // our class' bitmap data
   
-  /*
-  std::cerr << "w: " << image.w << ", h: " << image.h << ", spp: " << image.spp
-            << ", bps: " << image.bps << ", stride: " << image.Stride()
-            << std::endl;
-  */
+  if (debug)
+    std::cerr << "  @: " << (void*) image.data
+	      << ", w: " << image.w << ", h: " << image.h
+	      << ", spp: " << image.spp << ", bps: " << image.bps
+	      << ", stride: " << image.Stride()
+	      << ", res: " << image.xres << std::endl;
   
   char** bar_codes;
   char** bar_codes_type;
   
-  int photometric = 1; // 0 == photometric min is black, but this appears to be buggy ???
+  // 0 == photometric min is black, but this appears to be inverted?
+  int photometric = 1;
   int bar_count = STReadBarCodeFromBitmap (hBarcode, &bbitmap, image.xres,
 					   &bar_codes, &bar_codes_type,
 					   photometric);
-  
   std::vector<std::string> ret;
   
   for (i = 0; i < bar_count; ++i) {
     uint32 TopLeftX, TopLeftY, BotRightX, BotRightY ;
-    STGetBarCodePos (hBarcode, i, &TopLeftX, &TopLeftY, &BotRightX, &BotRightY);
+    STGetBarCodePos (hBarcode, i, &TopLeftX, &TopLeftY,
+		     &BotRightX, &BotRightY);
     //printf ("%s[%s]\n", bar_codes[i], bar_codes_type[i]);
     ret.push_back (bar_codes[i]);
     ret.push_back (bar_codes_type[i]);
   }
   
   STFreeBarCodeSession (hBarcode);
+  
+  // as this one needs to be free'd
+  image.data = malloced_data;
+  
   return ret;
 }
