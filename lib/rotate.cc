@@ -1,4 +1,3 @@
-
 /*
  * Copyright (C) 2006 René Rebe
  *           (C) 2006 Archivista GmbH, CH-8042 Zuerich
@@ -29,19 +28,25 @@ using namespace Utility;
 
 void flipX (Image& image)
 {
-  int bytes = (image.w*image.spp*image.bps + 7) / 8;
+  int bytes = image.Stride();
   
   switch (image.spp * image.bps)
     {
     case 1:
+    case 2:
+    case 4:
       {
 	// create a reversed bit table for fast lookup
-	int reversed_bits[256];
+	uint8_t reversed_bits[256];
+	
+	const int bps = image.bps;
+	const int mask = (1 << bps) - 1;
+	
 	for (int i = 0; i < 256; ++i) {
-	  char rev = 0, v = i;
-	  for (int j = 0; j < 8; ++j) {
-	    rev = rev << 1 | v & 1;
-	    v >>= 1;
+	  uint8_t rev = 0, v = i;
+	  for (int j = 0; j < 8/bps; ++j) {
+	    rev = rev << bps | v & mask;
+	    v >>= bps;
 	  }
 	  reversed_bits[i] = rev;
 	}
@@ -91,7 +96,7 @@ void flipX (Image& image)
 void flipY (Image& image)
 {
   // TODO: 16bps
-  int bytes = (image.w*image.spp*image.bps + 7) / 8;
+  int bytes = image.Stride();
   for (int y = 0; y < image.h / 2; ++y)
     {
       int y2 = image.h - y - 1;
