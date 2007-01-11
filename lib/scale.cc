@@ -1,16 +1,34 @@
-
 #include <math.h>
 
 #include <iostream>
 #include "Image.hh"
+#include "Codecs.hh"
 
 #include "Colorspace.hh"
 
-void nearest_scale (Image& image, double scalex, double scaley)
-{
-  Image new_image = image;
-  new_image.data = 0;
+#include "scale.hh"
 
+void scale (Image& image, double scalex, double scaley)
+{
+  if (scalex == 1.0 && scaley == 1.0)
+    return;
+  
+  // thru the codec?
+  if (!image.isModified() && image.getCodec())
+    if (image.getCodec()->scale(image, scalex, scaley))
+      return;
+  
+  if (scalex < 0.5)
+    box_scale (image, scalex, scaley);
+  else
+    bilinear_scale (image, scalex, scaley);
+}
+
+void nearest_scale (Image& new_image, double scalex, double scaley)
+{
+  Image image;
+  image.copyTransferOwnership (new_image);
+  
   new_image.New ((int)(scalex * (double) image.w),
 		 (int)(scaley * (double) image.h));
   new_image.xres = (int) (scalex * image.xres);
@@ -26,99 +44,182 @@ void nearest_scale (Image& image, double scalex, double scaley)
       dst.set (*src.at (bx, by) );
       ++dst;
     }
-  
-  image = new_image;
-  new_image.data = 0;
 }
 
-void bilinear_scale (Image& image, double scalex, double scaley)
+void bilinear_scale (Image& new_image, double scalex, double scaley)
 {
-  Image new_image = image;
-  new_image.data = 0;
-  
+  Image image;
+  image.copyTransferOwnership (new_image);
+
   new_image.New ((int)(scalex * (double) image.w),
 		 (int)(scaley * (double) image.h));
   new_image.xres = (int) (scalex * image.xres);
   new_image.yres = (int) (scaley * image.yres);
-
-  if (image.bps == 8 && image.spp == 1)
+  
+  uint8_t* data = image.getRawData();
+  
+  /* handcrafted due popular request */
+  if (new_image.spp == 1 && new_image.bps < 8)
     {
-      uint8_t* dst = new_image.data;
-      uint8_t* src = image.data;
-
-      for (int y = 0; y < new_image.h; ++y) {
-	double by = (-1.0+image.h) * y / new_image.h;
-	int sy = (int)floor(by);
-	int ydist = (int) ((by - sy) * 256);
-	int syy = sy+1;
-
-	for (int x = 0; x < new_image.w; ++x) {
-	  double bx = (-1.0+image.w) * x / new_image.w;
-	  const int sx = (int)floor(bx);
-	  const int xdist = (int) ((bx - sx) * 256);
-	  const int sxx = sx+1;
-
-	  unsigned int v = (
-			    src [sx +  sy*image.w] * (256-xdist) * (256-ydist) +
-			    src [sxx + sy*image.w] * xdist       * (256-ydist) +
-			    src [sx + syy*image.w] * (256-xdist) * ydist +
-			    src [sxx + syy*image.w] * xdist       * ydist
-			    ) / (256 * 256);
-	  *dst++ = v;
-	}
-      }
-    }
-  else
-    {
-      Image::iterator dst = new_image.begin();
-      Image::iterator src = image.begin();
+      std::cerr << "here" << std::endl;
+      
+      const int bps = image.bps;
+      const int spb = 8 / bps; // Samples Per Byte
+      const int mask = (1 << bps) - 1;
+      const int stride = image.Stride ();
+      const int bshift = 8 - bps;
+      const int bscale = 255 / mask;
+      
+      //std::cerr << "bps: " << bps << ", spb: " << spb
+      // 	  << ", mask: " << mask << ", stride: " << stride << std::endl;
+      
+      uint8_t* dst = new_image.getRawData();
+      uint8_t v = 0;
       
       for (int y = 0; y < new_image.h; ++y) {
 	double by = (-1.0+image.h) * y / new_image.h;
-	int sy = (int)floor(by);
-	int ydist = (int) ((by - sy) * 256);
-	int syy = sy+1;
-
+	const int sy = (int)floor(by);
+	const int ydist = (int) ((by - sy) * 256);
+	const int syy = sy+1;
+	
+	int x;
+	for (x = 0; x < new_image.w;) {
+	  const double bx = (-1.0+image.w) * x / new_image.w;
+	  const int sx = (int)floor(bx);
+	  const int xdist = (int) ((bx - sx) * 256);
+	  const int sxx = sx+1;
+	  
+	  v <<= bps;
+	  
+	  v |=
+	    (( (data[sx/spb  + sy*stride]  >> (bshift - (sx%spb)*bps) ) & mask) * bscale * (256-xdist) * (256-ydist) +
+	     ( (data[sxx/spb + sy*stride]  >> (bshift - (sxx%spb)*bps)) & mask) * bscale * xdist       * (256-ydist) +
+	     ( (data[sx/spb  + syy*stride] >> (bshift - (sx%spb)*bps) ) & mask) * bscale * (256-xdist) * ydist +
+	     ( (data[sxx/spb + syy*stride] >> (bshift - (sxx%spb)*bps)) & mask) * bscale * xdist       * ydist)
+	    >> (16 + bshift);
+	  
+	  ++x;
+	  if (x % spb == 0)
+	    *dst++ = v;
+	}
+	int remainder = spb - x % spb;
+	if (remainder != spb) {
+	  v <<= bps * remainder;
+	  *dst++ = v;
+	}
+      }
+      return;
+    }
+  
+  /* handcrafted due popular request */
+  if (new_image.spp == 1 && new_image.bps == 8)
+    {
+      const int stride = image.Stride ();
+      uint8_t* dst = new_image.getRawData();
+      
+      for (int y = 0; y < new_image.h; ++y) {
+	const double by = (-1.0+image.h) * y / new_image.h;
+	const int sy = (int)floor(by);
+	const int ydist = (int) ((by - sy) * 256);
+	const int syy = sy+1;
+	
 	for (int x = 0; x < new_image.w; ++x) {
 	  const double bx = (-1.0+image.w) * x / new_image.w;
 	  const int sx = (int)floor(bx);
 	  const int xdist = (int) ((bx - sx) * 256);
 	  const int sxx = sx+1;
-
-	  if (false && x < 8 && y < 8) {
-	    std::cout << "sx: " << sx << ", sy: " << sy
-		      << ", sxx: " << sxx << ", syy: " << syy << std::endl;
-	    std::cout << "xdist: " << xdist << ", ydist: " << ydist << std::endl;
-	  }
-
-	  dst.set ( (*src.at (sx,  sy ) * (256-xdist) * (256-ydist) +
-		     *src.at (sxx, sy ) * xdist       * (256-ydist) +
-		     *src.at (sx,  syy) * (256-xdist) * ydist +
-		     *src.at (sxx, syy) * xdist       * ydist) /
-		    (256 * 256) );
+	  
+	  *dst = (data [sx  + sy*stride]  * (256-xdist) * (256-ydist) +
+		  data [sxx + sy*stride]  * xdist       * (256-ydist) +
+		  data [sx  + syy*stride] * (256-xdist) * ydist +
+		  data [sxx + syy*stride] * xdist       * ydist)
+	    >> 16;
 	  ++dst;
 	}
       }
+      return;
     }
-  image = new_image;
+  
+   /* handcrafted due popular request */
+  if (new_image.spp == 3 && new_image.bps == 8)
+    {
+      const int stride = image.Stride ();
+      uint8_t* dst = new_image.getRawData();
+      
+      for (int y = 0; y < new_image.h; ++y) {
+	const double by = (-1.0+image.h) * y / new_image.h;
+	const int sy = (int)floor(by);
+	const int ydist = (int) ((by - sy) * 256);
+	const int syy = sy+1;
+	
+	for (int x = 0; x < new_image.w; ++x) {
+	  const double bx = (-1.0+image.w) * x / new_image.w;
+	  const int sx = 3*(int)floor(bx);
+	  const int xdist = (int) ((bx - sx/3) * 256);
+	  const int sxx = sx+3;
+	  *dst++ = (data [sx  +0+ sy*stride]  * (256-xdist) * (256-ydist) +
+		    data [sxx +0+ sy*stride]  * xdist       * (256-ydist) +
+		    data [sx  +0+ syy*stride] * (256-xdist) * ydist +
+		    data [sxx +0+ syy*stride] * xdist       * ydist) >> 16;
+	  *dst++ = (data [sx  +1+ sy*stride]  * (256-xdist) * (256-ydist) +
+		    data [sxx +1+ sy*stride]  * xdist       * (256-ydist) +
+		    data [sx  +1+ syy*stride] * (256-xdist) * ydist +
+		    data [sxx +1+ syy*stride] * xdist       * ydist) >> 16;
+	  *dst++ = (data [sx  +2+ sy*stride]  * (256-xdist) * (256-ydist) +
+		    data [sxx +2+ sy*stride]  * xdist       * (256-ydist) +
+		    data [sx  +2+ syy*stride] * (256-xdist) * ydist +
+		    data [sxx +2+ syy*stride] * xdist       * ydist) >> 16;
+	}
+      }
+      return;
+    }
+  
+  Image::iterator dst = new_image.begin();
+  Image::iterator src = image.begin();
+      
+  for (int y = 0; y < new_image.h; ++y) {
+    const double by = (-1.0+image.h) * y / new_image.h;
+    const int sy = (int)floor(by);
+    const int ydist = (int) ((by - sy) * 256);
+    const int syy = sy+1;
+
+    for (int x = 0; x < new_image.w; ++x) {
+      const double bx = (-1.0+image.w) * x / new_image.w;
+      const int sx = (int)floor(bx);
+      const int xdist = (int) ((bx - sx) * 256);
+      const int sxx = sx+1;
+
+      if (false && x < 8 && y < 8) {
+	std::cout << "sx: " << sx << ", sy: " << sy
+		  << ", sxx: " << sxx << ", syy: " << syy << std::endl;
+	std::cout << "xdist: " << xdist << ", ydist: " << ydist << std::endl;
+      }
+
+      dst.set ( (*src.at (sx,  sy ) * (256-xdist) * (256-ydist) +
+		 *src.at (sxx, sy ) * xdist       * (256-ydist) +
+		 *src.at (sx,  syy) * (256-xdist) * ydist +
+		 *src.at (sxx, syy) * xdist       * ydist) /
+		(256 * 256) );
+      ++dst;
+    }
+  }
 }
 
-void box_scale (Image& image, double scalex, double scaley)
+void box_scale (Image& new_image, double scalex, double scaley)
 {
-  Image new_image = image;
-  new_image.data = 0;
-
+  Image image;
+  image.copyTransferOwnership (new_image);
+  
   new_image.New ((int)(scalex * (double) image.w),
 		 (int)(scaley * (double) image.h));
-  
   new_image.xres = (int) (scalex * image.xres);
   new_image.yres = (int) (scaley * image.yres);
   
   /* handcrafted due popular request */
-  if (new_image.bps == 8 && new_image.spp == 1)
+  if (new_image.spp == 1 && new_image.bps == 8)
     {
-      uint8_t* src = image.data;
-      uint8_t* dst = new_image.data;
+      uint8_t* src = image.getRawData();
+      uint8_t* dst = new_image.getRawData();
       
       uint32_t boxes[new_image.w];
       uint32_t count[new_image.w];
@@ -144,7 +245,6 @@ void box_scale (Image& image, double scalex, double scaley)
 	}
       }
       
-      image = new_image;
       return;
     }
   
@@ -169,7 +269,7 @@ void box_scale (Image& image, double scalex, double scaley)
     for (; sy < image.h && scaley * sy < dy + 1; ++sy) {
       //      std::cout << "sy: " << sy << " from " << image.h << std::endl;
       for (int sx = 0; sx < image.w; ++sx) {
-	int dx = std::min ((int)(scalex*sx), new_image.w-1);
+	const int dx = std::min ((int)(scalex*sx), new_image.w-1);
 	//	std::cout << "sx: " << sx << " -> " << dx << std::endl;
 	boxes[dx] += *src; ++src;
 	++count[dx];
@@ -185,8 +285,6 @@ void box_scale (Image& image, double scalex, double scaley)
     }
     
   }
-  
-  image = new_image;
 }
 
 inline Image::iterator CubicConvolution (int distance,
@@ -208,10 +306,10 @@ inline Image::iterator CubicConvolution (int distance,
    0 0 -13.5 6
    0 0 6.1 -2.45 */
 
-void bicubic_scale (Image& image, double scalex, double scaley)
+void bicubic_scale (Image& new_image, double scalex, double scaley)
 {
-  Image new_image = image;
-  new_image.data = 0;
+  Image image;
+  image.copyTransferOwnership (image);
   
   new_image.New ((int)(scalex * (double) image.w),
 		 (int)(scaley * (double) image.h));
@@ -263,18 +361,15 @@ void bicubic_scale (Image& image, double scalex, double scaley)
       ++dst;
     }
   }
-
-  image = new_image;
 }
 
-void ddt_scale (Image& image, double scalex, double scaley)
+void ddt_scale (Image& new_image, double scalex, double scaley)
 {
-  Image new_image = image;
-  new_image.data = 0;
+  Image image;
+  image.copyTransferOwnership (new_image);
   
   new_image.New ((int)(scalex * (double) image.w),
 		 (int)(scaley * (double) image.h));
-  
   new_image.xres = (int)(scalex * image.xres);
   new_image.yres = (int)(scaley * image.yres);
   
@@ -379,6 +474,4 @@ void ddt_scale (Image& image, double scalex, double scaley)
       ++dst;
     }
   }
-
-  image = new_image;
 }

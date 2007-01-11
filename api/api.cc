@@ -28,7 +28,9 @@ void deleteImage (Image* image)
 
 Image* copyImage (Image* other)
 {
-  return other->Clone ();
+  Image* image = new Image;
+  *image = *other;
+  return image;
 }
 
 bool decodeImage (Image* image, char* data, int n)
@@ -157,7 +159,7 @@ bool imageConvertColorspace (Image* image, const char* target_colorspace)
   }
 
   // no image data, e.g. for loading raw images
-  if (!image->data) {
+  if (!image->getRawData()) {
     image->spp = spp;
     image->bps = bps;
     return true;
@@ -212,14 +214,34 @@ void imageRotate (Image* image, double angle)
   rotate (*image, angle, background);
 }
 
+void imageFlipX (Image* image)
+{
+  flipX (*image);
+}
+
+void imageFlipY (Image* image)
+{
+  flipY (*image);
+}
+
 void imageScale (Image* image, double factor)
 {
-  bilinear_scale (*image, factor, factor);
+  scale (*image, factor, factor);
 }
 
 void imageBoxScale (Image* image, double factor)
 {
   box_scale (*image, factor, factor);
+}
+
+void imageNearestScale (Image* image, double factor)
+{
+  nearest_scale (*image, factor, factor);
+}
+
+void imageBilinearScale (Image* image, double factor)
+{
+  bilinear_scale (*image, factor, factor);
 }
 
 void imageOptimize2BW (Image* image, int low, int high,

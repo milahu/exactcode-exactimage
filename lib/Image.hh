@@ -4,14 +4,93 @@
 #include <inttypes.h>
 #include <string>
 
+/* The Plain Old Data encapsulation of pixel, raster data.
+ *
+ * Only minimal abstraction is done here to allow all sorts of
+ * hand optimized low-level optimizations.
+ *
+ * On loading a codec might be attached. The codec might be querried
+ * to decode the image data later on (decode on access) to allow
+ * avoiding image decoding if the data is not accessed at all.
+ *
+ * Equivalently writing can be optimized by keeping the codec
+ * around and saving the original data without recompression
+ * (JPEG).
+ *
+ * Some methods in the codec allow working on the compressed data such
+ * as orthogonal rotation, down-scaling, and cropping (e.g. of JPEG
+ * DCT coefficients - like jpegtran, epeg).
+ *
+ * Call sequence on Read/Wrie:
+ * to immediatly attach the data
+ *   Image::New(w,h)
+ *   Image::getRawData() // to write the data
+ *   Image::setCodec()
+ *
+ * or to get on-demand decoding:
+ *   set meta data (e.g. ::w, ::h, ::xdpi, ::ydpi, ...)
+ *   Image::setRawData(0)
+ *   Image::setCodec()
+ *
+ * Note: setCodec must be last as it marks the data as unmodifed.
+ *
+ * On access the data might be loaded on-demand:
+ *   Image::getRawData()
+ *     if !data then if codec then codec->decode() end end
+ *
+ * After modifing the POD image setRawData*() must be called to
+ * notify about the update:
+ *   Image::setRawData*()
+ *     if !modified then codec->free() modified=true end 
+ *
+ * Again: If you modify more than meta data you must call:
+ *   Image::setRawData()
+ * even with the current data pointer remains equal to ensure
+ * proper invalidation of the cached compressed codec data!
+ *
+ * Call sequence of the Codec's::encode*() if data is just rewritten:
+ *     if image->isModified() then
+ *       encode_new_data()
+ *     else
+ *       just copy existing compressed data (e.g. DCT)
+ *     end
+ *
+ * The operator= create a complete clone of the image, the image
+ * buffers are not shared (anymore, formerly ownership was passed and
+ * we had a seperate Clone() method). The attached codec is not
+ * copied.
+ */
+
+#include <string>
+
+// just forward
+class ImageCodec;
+
 class Image
 {
-public:
+protected:
+  uint8_t* data;
+  bool modified;
+  
+  std::string decoderID;
+  ImageCodec* codec;
 
-  /*
-     Basic colorspace: GRAY, GRAYA, RGB, RGBA, CMYK, YUV, YUVA
-     Bit depth:        INT1 INT2 INT4        INT8 INT16 INT32 FLOAT32 FLOAT64
-   */
+public:
+  
+  uint8_t* getRawData () const;
+  uint8_t* getRawDataEnd () const;
+
+  void setRawData (); // just mark modified
+  void setRawData (uint8_t* _data);
+  void setRawDataWithoutDelete (uint8_t* _data);
+  void New (int _w, int _h);
+  
+  void setDecoderID (const std::string& id);
+  const std::string& getDecoderID ();
+  ImageCodec* getCodec();
+  void setCodec (ImageCodec* _codec);
+  
+  bool isModified ();
   
   typedef enum {
     GRAY1,
@@ -78,55 +157,17 @@ public:
   } ivalue_t;
 
   int w, h, bps, spp, xres, yres;
-  unsigned char* data;
   
-  // quick "hack" to let --density save untouched jpeg coefficients
-  void* priv_data;
-  bool priv_data_valid;
   
-  Image ()
-    : data(0), priv_data(0), priv_data_valid(false) {
-  }
+public:
   
-  ~Image () {
-    if (data)
-      free (data);
-  }
+  Image ();
+  Image (Image& other);
+  ~Image ();
   
-  Image& operator= (Image& other)
-  {
-    w = other.w;
-    h = other.h;
-    bps = other.bps;
-    spp = other.spp;
-    xres = other.xres;
-    yres = other.yres;
-    if (data)
-      free (data);
-    data = other.data;
-    other.data = 0;
-    return *this;
-  }
   
-  void New (int _w, int _h) {
-    w = _w;
-    h = _h;
-    data = (unsigned char*) realloc (data, Stride() * h);
-  }
-
-  Image* Clone () {
-    Image* im = new Image;
-    *im = *this;
-
-    // currently for historic reasons the copy semantic is a bit unhandy here
-    this->data = im->data;
-    im->data = 0;
-    im->New (im->w, im->h);
-
-    // copy pixel data
-    memcpy (im->data, this->data, im->Stride() * im->h);
-    return im;
-  }
+  Image& operator= (Image& other);
+  void copyTransferOwnership (Image& other);
   
   int Stride () const {
     return (w * spp * bps + 7) / 8;
@@ -168,12 +209,12 @@ public:
 	stride (_image->Stride()), width (image->w)
     {
       if (!end) {
-	ptr = (value_t*) image->data;
+	ptr = (value_t*) image->getRawData();
 	_x = 0;
 	bitpos = 7;
       }
       else {
-	ptr = (value_t*) (image->data + stride * image->h);
+	ptr = (value_t*) image->getRawDataEnd();
 	_x = width;
 	// TODO: bitpos= ...
       }
@@ -740,6 +781,9 @@ public:
   iterator end () {
     return iterator(this, true);
   }
+  
+protected:
+  void copyMeta (const Image& other);
 };
 
 typedef struct { unsigned char r, g, b; } rgb;

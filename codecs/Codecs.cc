@@ -6,6 +6,23 @@
 
 std::vector<ImageCodec::loader_ref>* ImageCodec::loader = 0;
 
+ImageCodec::ImageCodec ()
+  : _image (0)
+{
+}
+
+ImageCodec::ImageCodec (Image* __image)
+  : _image (__image)
+{
+}
+
+ImageCodec::~ImageCodec ()
+{
+  // if not freestanding
+  if (!_image)
+    unregisterCodec (this);
+}
+
 std::string get_ext (const std::string& filename)
 {
   // parse the filename extension
@@ -43,9 +60,10 @@ bool ImageCodec::Read (std::istream* stream, Image& image,
 	{
 	  // use primary entry to only try each codec once
 	  if (it->primary_entry && !it->via_codec_only) {
-	    if (it->loader->readImage (stream, image))
+	    if (it->loader->readImage (stream, image)) {
+	      image.setDecoderID (it->loader->getID ());
 	      return true;
-	    
+	    }
 	    // TODO: remove once the codecs are clean
 	    stream->clear ();
 	    stream->seekg (0);
@@ -70,25 +88,31 @@ bool ImageCodec::Write (std::ostream* stream, Image& image,
   std::transform (codec.begin(), codec.end(), codec.begin(), tolower);
   std::transform (ext.begin(), ext.end(), ext.begin(), tolower);
   
-
   std::vector<loader_ref>::iterator it;
   for (it = loader->begin(); it != loader->end(); ++it)
     {
       if (codec.empty()) // match extension
 	{
 	  if (it->ext == ext)
-	    return (it->loader->writeImage (stream, image, quality, compress));
+	    goto do_write;
 	}
       else // manual codec spec
 	{
 	  if (it->primary_entry && it->ext == codec) {
-	    return (it->loader->writeImage (stream, image, quality, compress));
+	    goto do_write;
 	  }
 	}
     }
   
   std::cerr << "No matching codec found." << std::endl;
   return false;
+  
+ do_write:
+  // reuse attached codec (if any and the image is unmodified)
+  if (image.getCodec() && !image.isModified() && image.getCodec()->getID() == it->loader->getID())
+    return (image.getCodec()->writeImage (stream, image, quality, compress));
+  else
+    return (it->loader->writeImage (stream, image, quality, compress));
 }
 
 // OLD API
@@ -135,4 +159,63 @@ bool ImageCodec::Write (std::string file, Image& image,
   if (s != &std::cout)
     delete s;
   return res;
+}
+
+void ImageCodec::registerCodec (const char* _ext, ImageCodec* _loader,
+				bool _via_codec_only)
+{
+  static ImageCodec* last_loader = 0;
+  if (!loader)
+    loader = new std::vector<loader_ref>;
+  
+  loader->push_back ( (loader_ref) {_ext, _loader,
+			  _loader != last_loader, _via_codec_only} );
+  last_loader = _loader;
+}
+
+void ImageCodec::unregisterCodec (ImageCodec* _loader)
+{
+  // sanity check
+  if (!loader) {
+    std::cerr << "unregisterCodec: no codecs, unregister impossible!" << std::endl;
+  }
+  
+  // remove from array
+  std::vector<loader_ref>::iterator it;
+  for (it = loader->begin(); it != loader->end();)
+    if (it->loader == _loader)
+      it = loader->erase (it);
+    else
+      ++it;
+  
+  if (loader->empty()) {
+    delete loader;
+    loader = 0;
+  }
+}
+
+/*bool*/ void ImageCodec::decodeNow (Image* image)
+{
+  // intentionally left blank
+}
+
+// optional, return false (unsupported) by default
+bool ImageCodec::flipX (Image& image)
+{
+  return false;
+}
+
+bool ImageCodec::flipY (Image& image)
+{
+  return false;
+}
+
+bool ImageCodec::rotate (Image& image, double ayngle)
+{
+  return false;
+}
+
+bool ImageCodec::scale (Image& image, double xscale, double yscale)
+{
+  return false;
 }

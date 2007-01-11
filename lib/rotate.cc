@@ -1,6 +1,6 @@
 /*
- * Copyright (C) 2006 René Rebe
- *           (C) 2006 Archivista GmbH, CH-8042 Zuerich
+ * Copyright (C) 2006, 2007 René Rebe
+ *           (C) 2006, 2007 Archivista GmbH, CH-8042 Zuerich
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -23,13 +23,22 @@
 
 #include "tiff.hh"
 #include "Image.hh"
+#include "Codecs.hh"
+
+#include "rotate.hh"
 
 using namespace Utility;
 
 void flipX (Image& image)
 {
-  int bytes = image.Stride();
+  // thru the codec?
+  if (!image.isModified() && image.getCodec())
+    if (image.getCodec()->flipX(image))
+      return;
   
+  int bytes = image.Stride();
+  uint8_t* data = image.getRawData();
+  // TODO: 16bps
   switch (image.spp * image.bps)
     {
     case 1:
@@ -53,9 +62,9 @@ void flipX (Image& image)
 	
 	for (int y = 0; y < image.h; ++y)
 	  {
-	    unsigned char* row = &image.data [y*bytes];
+	    uint8_t* row = &data [y*bytes];
 	    for (int x = 0; x < bytes/2; ++x) {
-	      unsigned char v = row [x];
+	      uint8_t v = row [x];
 	      row[x] = reversed_bits [row[bytes - 1 - x]];
 	      row[bytes - 1 - x] = reversed_bits[v];
 	    }
@@ -66,9 +75,9 @@ void flipX (Image& image)
       {
 	for (int y = 0; y < image.h; ++y)
 	  {
-	    unsigned char* row = &image.data [y*bytes];
+	    uint8_t* row = &data [y*bytes];
 	    for (int x = 0; x < bytes/2; ++x) {
-	      unsigned char v = row [x];
+	      uint8_t v = row [x];
 	      row[x] = row[bytes - 1 - x];
 	      row[bytes - 1 - x] = v;
 	    }
@@ -78,7 +87,7 @@ void flipX (Image& image)
     case 24:
       {
 	for (int y = 0; y < image.h; ++y) {
-	  rgb* rgb_row = (rgb*) &image.data[y*bytes]; 
+	  rgb* rgb_row = (rgb*) &data[y*bytes]; 
 	  for (int x = 0; x < image.w/2; ++x) {
 	    rgb v = rgb_row [x];
 	    rgb_row[x] = rgb_row[image.w - 1 - x];
@@ -91,26 +100,34 @@ void flipX (Image& image)
       std::cerr << "flipX: unsupported depth." << std::endl;
       return;
     }
+  image.setRawData();
 }
 
 void flipY (Image& image)
 {
+  // thru the codec?
+  if (!image.isModified() && image.getCodec())
+    if (image.getCodec()->flipY(image))
+      return;
+  
   // TODO: 16bps
   int bytes = image.Stride();
+  uint8_t* data = image.getRawData();
   for (int y = 0; y < image.h / 2; ++y)
     {
       int y2 = image.h - y - 1;
 
-      unsigned char* row1 = &image.data[y*bytes];
-      unsigned char* row2 = &image.data[y2*bytes];
+      uint8_t* row1 = &data[y*bytes];
+      uint8_t* row2 = &data[y2*bytes];
 
       for (int x = 0; x < bytes; ++x)
 	{
-	  unsigned char v = *row1;
+	  uint8_t v = *row1;
 	  *row1++ = *row2;
 	  *row2++ = v;
 	}
     }
+  image.setRawData();
 }
 
 void shear (Image& image, double xangle, double yangle)
@@ -121,6 +138,7 @@ void shear (Image& image, double xangle, double yangle)
   if (yangle != 0.0)
     {
     }
+  image.setRawData();
 }
 
 void rot90 (Image& image, int angle)
@@ -131,43 +149,54 @@ void rot90 (Image& image, int angle)
     
   int rot_bytes = (image.h*image.spp*image.bps + 7) / 8;
   
-  unsigned char* data = image.data;
-  unsigned char* rot_data = (unsigned char*) malloc (rot_bytes * image.w);
-
+  uint8_t* data = image.getRawData();
+  uint8_t* rot_data = (uint8_t*) malloc (rot_bytes * image.w);
+  
+  // TODO: 16bps
   switch (image.spp * image.bps)
     {
     case 1:
+    case 2:
+    case 4: {
+      const int bps = image.bps;
+      const int spb = 8 / bps; // Samples Per Byte
+      const uint8_t mask =  0xF00 >> bps;
+      
+      std::cerr << "mask: " << (int)mask << std::endl;
+      
       for (int y = 0; y < image.h; ++y) {
-	unsigned char* new_row;
+	uint8_t* new_row;
 	if (cw)
-	  new_row = &rot_data [ (image.h - 1 - y) / 8 ];
+	  new_row = &rot_data [ (image.h - 1 - y) / spb ];
 	else
-	  new_row = &rot_data [ (image.w - 1) * rot_bytes + y / 8 ];
+	  new_row = &rot_data [ (image.w - 1) * rot_bytes + y / spb ];
+	
 	for (int x = 0; x < image.w;) {
 	  // spread the bits thru the various row slots
-	  unsigned char bits = *data++;
+	  uint8_t bits = *data++;
 	  int i = 0;
-	  for (; i < 8 && x < image.w; ++i) {
+	  for (; i < spb && x < image.w; ++i) {
 	    if (cw) {
-	      *new_row = *new_row >> 1 | (bits & 0x80);
+	      *new_row = *new_row >> bps | (bits & mask);
 	      new_row += rot_bytes;
 	    }
 	    else {
-	      *new_row = *new_row << 1 | (bits & 0x80) >> 7;
+	      *new_row = *new_row << bps | (bits & mask) >> (8-bps);
 	      new_row -= rot_bytes;
 	    }
-	    bits <<= 1;
+	    bits <<= bps;
 	    ++x;
 	  }
 	  // finally shift the last line if necessary
-	  if (i < 8) {
+	  // TODO: recheck this residual bit for correctness
+	  if (i < spb) {
 	    if (cw) {
 	      new_row -= rot_bytes;
-	      *new_row = *new_row >> (8 - i);
+	      *new_row = *new_row >> (8 - (bps*i));
 	    }
 	    else {
 	      new_row += rot_bytes;
-	      *new_row = *new_row << (8 - i);
+	      *new_row = *new_row << (8 - (bps*i));
 	      
 	    }
 	    bits <<= 1;
@@ -175,11 +204,12 @@ void rot90 (Image& image, int angle)
 	  }
 	}
       }
+    }
       break;
       
     case 8:
       for (int y = 0; y < image.h; ++y) {
-	unsigned char* new_row;
+	uint8_t* new_row;
 	if (cw)
 	  new_row = &rot_data [ image.h - 1 - y ];
 	else
@@ -196,7 +226,7 @@ void rot90 (Image& image, int angle)
       
     case 24:
       {
-	rgb* rgb_data = (rgb*) image.data; 
+	rgb* rgb_data = (rgb*) image.getRawData(); 
 	for (int y = 0; y < image.h; ++y) {
 	  rgb* new_row;
 	  if (cw)
@@ -222,10 +252,6 @@ void rot90 (Image& image, int angle)
       return;
     }
   
-  // set the new data
-  free (image.data);
-  image.data = rot_data;
-  
   // we are done, tweak the w/h
   int x = image.w;
   image.w = image.h;
@@ -234,6 +260,9 @@ void rot90 (Image& image, int angle)
   x = image.xres;
   image.xres = image.yres;
   image.yres = x;
+
+  // set the new data
+  image.setRawData (rot_data);
 }
 
 
@@ -245,6 +274,11 @@ void rotate (Image& image, double angle, Image::iterator background)
   
   if (angle == 0.0)
     return;
+  
+  // thru the codec?
+  if (!image.isModified() && image.getCodec())
+    if (image.getCodec()->rotate(image, angle))
+      return;
   
   if (angle == 180.0) {
     flipX (image);
@@ -271,11 +305,11 @@ void rotate (Image& image, double angle, Image::iterator background)
   
   Image orig_image = image;
   
-  image.data = (uint8_t*) malloc (image.Stride()*image.h);
+  image.setRawData ((uint8_t*) malloc (image.Stride()*image.h));
   Image::iterator it = image.begin();
   Image::iterator orig_it = orig_image.begin();
   
-  double cached_sin = sin (angle);;
+  double cached_sin = sin (angle);
   double cached_cos = cos (angle);
 
   for(int y = 0; y < image.h; ++y)
@@ -312,4 +346,5 @@ void rotate (Image& image, double angle, Image::iterator background)
 	  
 	  ++it;
 	}
+  image.setRawData ();
 }

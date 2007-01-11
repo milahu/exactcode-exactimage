@@ -4,11 +4,10 @@
 class OpenEXRCodec : public ImageCodec {
 public:
   
-  OpenEXRCodec () {
-    registerCodec ("exr", this);
-  };
+  OpenEXRCodec () { registerCodec ("exr", this); };
+  
+    virtual std::string getID () { return "OpenEXR"; };
 
-  ~OpenEXRCodec () { unregisterCodec (this); };
   
   virtual bool readImage (std::istream* stream, Image& image);
   virtual bool writeImage (std::ostream* stream, Image& image, int quality,
