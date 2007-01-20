@@ -30,6 +30,8 @@
 
 #include "jpeg.hh"
 
+#include "scale.hh"
+
 /*
  * ERROR HANDLING:
  *
@@ -318,12 +320,8 @@ bool JPEGCodec::writeImage (std::ostream* stream, Image& image, int quality,
   if (_image) {
     // since potentially meta data might have changed we have to re-create
     // the stream here
-    doTransform (JXFORM_NONE, image);
-    
-    std::cerr << "Writing DCT coefficients" << std::endl;
-    
-    // TODO: potentially optimize by directly writing into this stream ...
-    stream->write (private_copy.str().c_str(), private_copy.str().size());
+    doTransform (JXFORM_NONE, image, stream);
+    std::cerr << "Wrote DCT coefficients" << std::endl;
     return true;
   }
   
@@ -388,6 +386,13 @@ bool JPEGCodec::writeImage (std::ostream* stream, Image& image, int quality,
 /*bool*/ void JPEGCodec::decodeNow (Image* image)
 {
   // std::cerr << "JPEGCodec::decodeNow" << std::endl;
+  
+  // decode without scaling
+  decodeNow (image, 1);
+}
+
+/*bool*/ void JPEGCodec::decodeNow (Image* image, int factor)
+{
   struct jpeg_decompress_struct* cinfo = new jpeg_decompress_struct;
   struct my_error_mgr jerr;
   
@@ -419,9 +424,19 @@ bool JPEGCodec::writeImage (std::ostream* stream, Image& image, int quality,
   /* Step 4: set parameters for decompression */
   
   cinfo->buffered_image = TRUE; /* select buffered-image mode */
+
+  // TODO: set scaling
+  if (factor != 1) {
+    cinfo->scale_num = 1;
+    cinfo->scale_denom = factor;
+    cinfo->dct_method = JDCT_IFAST;
+  }
   
   /* Step 5: Start decompressor */
   jpeg_start_decompress (cinfo);
+  
+  image->w = cinfo->output_width;
+  image->h = cinfo->output_height;
   
   /* JSAMPLEs per row in output buffer */
   int row_stride = cinfo->output_width * cinfo->output_components;
@@ -477,11 +492,45 @@ bool JPEGCodec::rotate (Image& image, double angle)
   return false;
 }
 
-// TODO?: transformoption.force_grayscale = FALSE;
+bool JPEGCodec::toGray (Image& image)
+{ 
+  doTransform (JXFORM_NONE, image, 0 /* stream */, true /* to gray */);
+  return true;
+}
 
 bool JPEGCodec::scale (Image& image, double xscale, double yscale)
 {
-  return false; // TODO: look into epeg and implement
+  // we only support fast downscaling
+  if (xscale > 1.0 || yscale > 1.0)
+    return false; // let the generic scaler handle this
+  
+  int w_final = (int)(xscale * image.w);
+  int h_final = (int)(xscale * image.h);
+
+  std::cerr << "Scaling by partially loading DCT coefficients." << std::endl;
+    
+  // compute downscale factor
+  int scale = (int) (xscale > yscale ? 1./xscale : 1./yscale);
+  if      (scale > 8) scale = 8;
+  else if (scale < 1) scale = 1;
+  
+  // we get values in the range [1,8] here, but libjpeg only
+  // supports [1,2,4,8] - others are rounded down
+  decodeNow (&image, scale);
+  // due downscaling the private copy is no longer valid
+  image.setRawData ();
+
+  // TODO: test if we can just read the coefficients
+  
+  // we only have scaled in the range [1,2,4,8] and need to do the rest
+  // manually
+  xscale = (double)w_final / image.w;
+  yscale = (double)h_final / image.h;
+  
+  if (xscale != 1.0 || yscale != 1.0)
+    box_scale (image, xscale, yscale);
+  
+  return true;
 }
 
 bool JPEGCodec::readMeta (std::istream* stream, Image& image)
@@ -554,7 +603,8 @@ bool JPEGCodec::readMeta (std::istream* stream, Image& image)
   return true;
 }
 
-bool JPEGCodec::doTransform (JXFORM_CODE code, Image& image, bool to_gray)
+bool JPEGCodec::doTransform (JXFORM_CODE code, Image& image,
+			     std::ostream* s, bool to_gray)
 {
   jpeg_transform_info transformoption; /* image transformation options */
   
@@ -603,7 +653,7 @@ bool JPEGCodec::doTransform (JXFORM_CODE code, Image& image, bool to_gray)
   /* Adjust destination parameters if required by transform options;
    * also find out which set of coefficient arrays will hold the output.
    */
-  if (code == JXFORM_NONE)
+  if (code == JXFORM_NONE && !to_gray)
     dst_coef_arrays = src_coef_arrays;
   else
     dst_coef_arrays = jtransform_adjust_parameters(&srcinfo, &dstinfo,
@@ -611,7 +661,7 @@ bool JPEGCodec::doTransform (JXFORM_CODE code, Image& image, bool to_gray)
 						   &transformoption);
 
   /* Specify data destination for compression */
-  cpp_stream_dest (&dstinfo, &stream);
+  cpp_stream_dest (&dstinfo, s ? s : &stream);
   
   // as we read back just the basics, some manual translations
   switch (code) {
@@ -638,13 +688,17 @@ bool JPEGCodec::doTransform (JXFORM_CODE code, Image& image, bool to_gray)
   jpeg_finish_decompress(&srcinfo);
   jpeg_destroy_decompress(&srcinfo);
   
-  // copy into the shadow buffer
-  private_copy.str (stream.str());
-
-  // Update meta, w/h,spp might have changed.
-  // We re-read the header because we do not want to re-hardcode the
-  // trimming required for some operations.
-  readMeta (&private_copy, image);
+  // if we are not just writing
+  if (!s) {
+    private_copy.str (stream.str());
+    // copy into the shadow buffer
+    
+    // Update meta, w/h,spp might have changed.
+    // We re-read the header because we do not want to re-hardcode the
+    // trimming required for some operations.
+    readMeta (&private_copy, image);
+  }
+  
   return true;
 }
 
