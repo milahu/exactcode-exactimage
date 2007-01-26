@@ -27,36 +27,38 @@ inline void convolution_matrix (Image& image, matrix_type* matrix, int xw, int y
 			 matrix_type divisor)
 {
   uint8_t* data = image.getRawData();
-  uint8_t* data2 = (uint8_t*) malloc (image.w * image.h);
+  uint8_t* new_data = (uint8_t*) malloc (image.w * image.h);
   
-  int xr = xw / 2;
-  int yr = yw / 2;
-  
-#if 0
-  // experimental tiling code that is not faster :-(
-  const int tiles = 16;
-  for (int my = 0; my < h; my += tiles)
-    for (int mx = 0; mx < w; mx += tiles)
-      for (int y = my; y < my + tiles && y < h; ++y)
-	for (int x = mx; x < mx + tiles && x < w; ++x)
-#else
-  for (int y = 0; y < image.h; ++y)
-    for (int x = 0; x < image.w; ++x)
-#endif
+  const int xr = xw / 2;
+  const int yr = yw / 2;
+
+  const int _y1 = std::min (image.h, yr);
+  const int _y2 = std::max (image.h-yr, yr);
+
+  uint8_t* src_ptr = data;
+  uint8_t* dst_ptr = new_data;
+
+  const int kernel_offset = yr * image.w + xr;
+
+  // top-border
+  for (int i = 0; i < _y1 * image.w; ++i)
+    *dst_ptr++ = *src_ptr++;
+
+  for (int y = _y1; y < _y2; ++y)
+  {
+    src_ptr = &data[y * image.w];
+    dst_ptr = &new_data[y * image.w];
+
+    // left-side border
+    for (int x = 0; x < xr; ++x)
+        *dst_ptr++ = *src_ptr++;
+
+    // convolution area
+    for (int x = xr; x < image.w-xr; ++x)
       {
-	uint8_t* const dst_ptr = &data2[x + y * image.w];
-	uint8_t* const src_ptr = &data[x + y * image.w];
-	
-	const uint8_t val = *src_ptr;
-	
-	// for now, copy border pixels
-	if (y < yr || y > image.h - yr ||
-	    x < xr || x > image.w - xr)
-	  *dst_ptr = val;
-	else {
+	  uint8_t* data_row = src_ptr++ - kernel_offset;
 	  matrix_type sum = 0;
-	  uint8_t* data_row =
-	    &data[ (y - yr) * image.w - xr + x];
+
 	  matrix_type* matrix_row = matrix;
 	  // in former times this was more readable and got overoptimized
 	  // for speed ,-)
@@ -66,11 +68,18 @@ inline void convolution_matrix (Image& image, matrix_type* matrix, int xw, int y
 	  
 	  sum /= divisor;
 	  uint8_t z = (uint8_t) (sum > 255 ? 255 : sum < 0 ? 0 : sum);
-	  *dst_ptr = z;
-	}
+	  *dst_ptr++ = z;
       }
-  
-  image.setRawData (data2);
+    // right-side border
+    for (int x = image.w-xr; x < image.w; ++x)
+        *dst_ptr++ = *src_ptr++;
+  }
+
+  // bottom-border
+  for (int i = 0; i < image.w * (image.h-_y2); ++i)
+    *dst_ptr++ = *src_ptr++;
+
+  image.setRawData (new_data);
 }
 
 #endif
