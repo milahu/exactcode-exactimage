@@ -7,7 +7,7 @@
  * the ./scripts/Create-CopyPatch script. Do not edit this copyright text!
  * 
  * GSMP: gfx/src/EvasHelper.cc
- * General Sound Manipulation Program is Copyright (C) 2000 - 2004
+ * General Sound Manipulation Program is Copyright (C) 2000 - 2007
  *   Valentin Ziegler and René Rebe
  * 
  * This program is free software; you can redistribute it and/or modify
@@ -117,13 +117,13 @@ void EvasImage::ApplyAlpha (uint8_t alpha)
   uint8_t* data_ptr = data;
   uint8_t* data_end = data + (iw * ih * 4);
 
-#if __BYTE_ORDER != __BIG_ENDIAN
-  data_ptr += 3;
-#endif
-  
   while (data_ptr < data_end) {
-    *data_ptr = (*data_ptr * alpha) >> 8;
-    data_ptr += 4;
+//#if __BYTE_ORDER != __BIG_ENDIAN
+    *data_ptr++ = (*data_ptr * alpha) >> 8;
+    *data_ptr++ = (*data_ptr * alpha) >> 8;
+    *data_ptr++ = (*data_ptr * alpha) >> 8;
+//#endif
+    *data_ptr++ = (*data_ptr * alpha) >> 8;
   }
   
   evas_object_image_data_update_add (ob, 0, 0, iw, ih);

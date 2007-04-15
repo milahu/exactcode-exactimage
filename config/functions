@@ -72,8 +72,8 @@ undash () {
 #
 check_version () {
   m="$1"
-  shouldbe="`echo "$2" | sed 's/[\.\-_]/ /g'`"
-  is="`echo "$3" | sed 's/[\.\-_]/ /g'`"
+  shouldbe="`echo "$2" | sed 's/[._-]/ /g'`"
+  is="`echo "$3" | sed 's/[. -]/ /g'`"
 
   # better ideas welcome -ReneR
   set -- $shouldbe
