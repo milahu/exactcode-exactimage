@@ -8,7 +8,7 @@
  * 
  * GSMP: gfx/src/EvasHelper.cc
  * General Sound Manipulation Program is Copyright (C) 2000 - 2007
- *   Valentin Ziegler and René Rebe
+ *   Valentin Ziegler and RenÃ© Rebe
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -23,7 +23,6 @@
  * --- GSMP-COPYRIGHT-NOTE-END ---
  */
 
-#include <endian.h>
 #include <iostream>
 
 #include "EvasHelper.hh"
