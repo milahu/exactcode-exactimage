@@ -24,10 +24,12 @@
 
 include build/top.make
 
+NOT_SRCS += Agg2D.cc
+
 BINARY = libgsmpgfx
 BINARY_EXT = $(X_LIBEXT)
 
-CPPFLAGS += $(X11INCS) $(EVASINCS) -Igfx
+CPPFLAGS += $(X11INCS) $(EVASINCS) -Igfx $(shell pkg-config evas --atleast-version 0.9.9.027 && echo -D WITHEVAS_COLOR_PREMUL)
 LDFLAGS += $(X11LIBS) -lXrender $(EVASLIBS)
 
 include build/bottom.make

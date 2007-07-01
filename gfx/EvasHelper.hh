@@ -180,9 +180,11 @@ class EvasBase {
     evas_object_geometry_get (ob, &x, &y, &w, &h);
     return h;
   }
-
   
   void Color (int r, int g, int b, int a) {
+#ifdef WITHEVAS_COLOR_PREMUL
+    evas_color_argb_premul (a, &r, &g, &b);
+#endif
     evas_object_color_set (ob, r, g, b, a);
   }
 
