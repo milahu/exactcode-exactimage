@@ -1,7 +1,8 @@
 /*
  * Colorspace conversions..
- * Copyright (C) 2006, 2007 René Rebe
- * 
+ * Copyright (C) 2006, 2007 René Rebe, ExactCODE
+ * Copyright (C) 2007 Susanne Klaus, ExactCODE
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; version 2. A copy of the GNU General
@@ -22,7 +23,7 @@
 
 #include "Endianess.hh"
 
-void normalize (Image& image, uint8_t low, uint8_t high)
+void normalize_gray8 (Image& image, uint8_t low, uint8_t high)
 {
   int histogram[256] = { 0 };
   
@@ -59,6 +60,51 @@ void normalize (Image& image, uint8_t low, uint8_t high)
     *it = ((int) *it * a + b) / 256;
 
   image.setRawData();
+}
+
+void normalize (Image& image, uint8_t l, uint8_t h)
+{
+  if (image.bps == 8 && image.spp == 1)
+    return normalize_gray8 (image, l, h);
+  
+  double low = 1.0;
+  double high = 0.0;
+
+  Image::iterator it = image.begin();
+  
+  double r, g, b;
+  for (; it != image.end(); ++it) {
+    *it;
+    it.getRGB(r, g, b);
+
+    if (r < low)
+      low = r;
+    if (r > high)
+      high = r;
+
+    if (g < low)
+      low = g;
+    if (g > high)
+      high = g;
+    
+    if (b < low)
+      low = b;
+    if (b > high)
+      high = b;
+  }
+  
+  const double fa = 1.0 / (high - low);
+  const double fb = fa * low;
+ 
+  std::cerr << "low: " << low << ", high: " << high << std::endl;
+  std::cerr << "a: " << fa<< " b: " << fb << std::endl;
+  
+  for (it = image.begin(); it != image.end(); ++it) {
+    *it;
+    it.getRGB (r, g, b);
+    it.setRGB (r * fa - fb, g * fa - fb, b * fa - fb);
+    it.set (it);
+  }
 }
 
 void colorspace_rgba8_to_rgb8 (Image& image)
@@ -571,4 +617,118 @@ bool colorspace_by_name (Image& image, const std::string& target_colorspace)
     return false;
   }
   return true;
+}
+
+// --
+#include <math.h>
+
+static inline double getExponentContrast (double contrast) {
+  return (contrast < 0.0) ? 1.0 + contrast : ( (contrast == 1.0) ? 127 : 1.0 / (1.0 - contrast) );
+}
+
+static inline double getExponentGamma (double gamma) {
+  return 1.0 / gamma;
+}
+
+static inline double convert (double val,
+			      double brightness,
+			      double contrast,
+			      double gamma)
+{
+    /* apply brightness */
+    if (brightness < 0.0)
+        val = val * (1.0 + brightness);
+    else if (brightness > 0.0)
+        val = val + ((1.0 - val) * brightness);
+
+    /* apply contrast */
+    if (contrast != 0.0) {
+      double nvalue = (val > 0.5) ? 1.0 - val : val;
+      if (nvalue < 0.0)
+	nvalue = 0.0;
+      
+      nvalue = 0.5 * pow (2.0 * nvalue, getExponentContrast (contrast));
+      val = (val > 0.5) ? 1.0 - nvalue : nvalue;
+    }
+    
+    /* apply gamma */
+    if (gamma != 1.0) {
+      val = pow (val, getExponentGamma (gamma));
+    }
+    
+    return val;
+}
+
+
+void brightness_contrast_gamma (Image& image, double brightness, double contrast, double gamma)
+{
+  double r, g, b;
+  
+  Image::iterator end = image.end();
+  for (Image::iterator it = image.begin(); it != end; ++it)
+    {
+      *it;
+      it.getRGB (r, g, b);
+      
+      r = convert (r, brightness, contrast, gamma);
+      g = convert (g, brightness, contrast, gamma);
+      b = convert (b, brightness, contrast, gamma);
+      
+      it.setRGB (r, g, b);
+      it.set(it);
+    }
+  image.setRawData();
+}
+
+void hue_saturation_lightness (Image& image, double hue, double saturation, double lightness)
+{
+  double h, s, v;
+  
+  Image::iterator end = image.end();
+  for (Image::iterator it = image.begin(); it != end; ++it)
+    {
+      //it = it.at(371, 86);
+      *it;
+      it.getHSV (h, s, v);
+      
+      h += hue;
+      
+      if (h < 0.)
+	h += 360.;
+      else if (h >= 360.)
+	h -= 360.;
+      
+      // TODO: this might not be accurate, double check, ...
+      s = s + s * saturation;
+      s = std::max (std::min (s, 1.), 0.);
+       
+      v = v + v * lightness;
+      v = std::max (std::min (v, 1.), 0.);
+      
+      it.setHSV (h, s, v);
+      it.set(it);
+      //return;
+    }
+  image.setRawData();
+}
+
+void invert (Image& image)
+{
+  double r, g, b;
+
+  Image::iterator end = image.end();
+  for (Image::iterator it = image.begin(); it != end; ++it)
+    {
+      *it;
+      it.getRGB (r, g, b);
+
+      /*inverts color*/
+      r = 1.0 - r;
+      g = 1.0 - g;
+      b = 1.0 - b;
+
+      it.setRGB (r, g, b);
+      it.set(it);
+    }
+  image.setRawData();
 }

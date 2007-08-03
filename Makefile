@@ -27,6 +27,12 @@ CXXFLAGS += -march=i686
 CXXFLAGS += $(call cc-option,-mtune=pentium4,)
 endif
 
+# TODO: improve to match i[3456]86
+ifneq  "$(X_ARCH)" "i686"
+CFLAGS += -fPIC
+CXXFLAGS += -fPIC
+endif
+
 ifeq "$(X_ARCH)" "sparc64"
 CXXFLAGS += -mcpu=ultrasparc
 CXXFLAGS += $(call cc-option,-mtune=niagara,)
@@ -42,8 +48,12 @@ CXXFLAGS += $(call cc-option,-ftree-vectorize,)
 
 #CXXFLAGS += $(call cc-option,-mfpmath=sse,)
 
+# enable built-in version in case a system version is not present
+ifeq "$(WITHLIBAGG)" "0"
+include agg-2.4/Makefile
+endif
 
-MODULES = lib codecs econvert edentify
+MODULES = lib codecs econvert edentify ContourMatching
 include $(addsuffix /Makefile,$(MODULES))
 
 ifeq "$(WITHX11)" "1"

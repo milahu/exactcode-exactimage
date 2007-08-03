@@ -37,9 +37,15 @@
 #include "Matrix.hh"
 #include "riemersma.h"
 #include "floyd-steinberg.h"
+#include "vectorial.hh"
 
-// let's reuse some parts of the official, stable API to avoid
-// duplicating code
+/* Let's reuse some parts of the official, stable API to avoid
+ * duplicating code.
+ *
+ * This also includes the foreground/background color and vector
+ * drawing style.
+ */
+
 #include "api/api.cc"
 
 #include <functional>
@@ -47,7 +53,6 @@
 using namespace Utility;
 
 Image image; // the global Image we work on
-Image::iterator background_color; // the background color
 
 Argument<int> arg_quality ("", "quality",
 			   "quality setting used for writing compressed images\n\t\t"
@@ -148,12 +153,52 @@ bool convert_normalize (const Argument<bool>& arg)
   return true;
 }
 
+bool convert_brightness (const Argument<double>& arg)
+{
+  double f = arg.Get();
+  brightness_contrast_gamma (image, f, .0, 1.0);
+  return true;
+}
+
+bool convert_contrast (const Argument<double>& arg)
+{
+  double f = arg.Get();
+  brightness_contrast_gamma (image, .0, f, 1.0);
+  return true;
+}
+
+bool convert_gamma (const Argument<double>& arg)
+{
+  double f = arg.Get();
+  brightness_contrast_gamma (image, .0, .0, f);
+  return true;
+}
+
 bool convert_scale (const Argument<double>& arg)
 {
   double f = arg.Get();
-  
   scale (image, f, f);
-  
+  return true;
+}
+
+bool convert_hue (const Argument<double>& arg)
+{
+  double f = arg.Get();
+  hue_saturation_lightness (image, f, 0, 0);
+  return true;
+}
+
+bool convert_saturation (const Argument<double>& arg)
+{
+  double f = arg.Get();
+  hue_saturation_lightness (image, 0, f, 0);
+  return true;
+}
+
+bool convert_lightness (const Argument<double>& arg)
+{
+  double f = arg.Get();
+  hue_saturation_lightness (image, 0, 0, f);
   return true;
 }
 
@@ -229,6 +274,22 @@ bool convert_rotate (const Argument<double>& arg)
   return true;
 }
 
+bool convert_convolve (const Argument<double>& arg)
+{
+  double divisor = 0;
+  const std::vector<double>& v = arg.Values ();
+  int n = sqrt(v.size());
+  
+  for (int i = 0; i < v.size(); ++i)
+    divisor += v[i];
+  
+  if (divisor == 0)
+    divisor = 1;
+  
+  convolution_matrix (image, &v[0], n, n, divisor);
+  return true;
+}
+
 bool convert_dither_floyd_steinberg (const Argument<int>& arg)
 {
   if (image.spp != 1 || image.bps != 8) {
@@ -259,7 +320,7 @@ bool convert_edge (const Argument<bool>& arg)
   return true;
 }
 
-bool convert_descew (const Argument<bool>& arg)
+bool convert_deskew (const Argument<bool>& arg)
 {
   using std::cout;
   using std::endl;
@@ -686,7 +747,7 @@ bool convert_descew (const Argument<bool>& arg)
   return true;
 }
 
-bool convert_descew2 (const Argument<bool>& arg)
+bool convert_deskew2 (const Argument<bool>& arg)
 {
   using std::cout;
   using std::endl;
@@ -748,7 +809,7 @@ bool convert_descew2 (const Argument<bool>& arg)
 	    
 	    true
 	    )
-	  it2.setRGB (255, 255, 0), it2.set (it2);
+	  it2.setRGB ((uint16_t)255, (uint16_t)255, (uint16_t)0), it2.set (it2);
 	
 	++it1; ++it2; ++it3; ++it4; ++it5;
       }
@@ -812,6 +873,12 @@ bool convert_fast_auto_crop (const Argument<bool>& arg)
   return true;
 }
 
+bool convert_invert (const Argument<bool>& arg)
+{
+  invert (image);
+  return true;
+}
+
 bool convert_background (const Argument<std::string>& arg)
 {
   // parse
@@ -844,11 +911,27 @@ bool convert_background (const Argument<std::string>& arg)
   return false;
 }
 
+bool convert_line (const Argument<std::string>& arg)
+{
+  unsigned int x1, y1, x2, y2, n;
+  
+  if ((n = sscanf(arg.Get().c_str(), "%d,%d,%d,%d", &x1, &y1, &x2, &y2)) == 4)
+    {
+      drawLine(image, x1, y1, x2, y2, foreground_color, style);
+      return true; 
+    }
+  
+  std::cerr << "Error parsing line: '" << arg.Get() << "'" << std::endl;
+  return false;
+}
+
 int main (int argc, char* argv[])
 {
   ArgumentList arglist;
   background_color.type = Image::RGB8;
   background_color.setL (255);
+  foreground_color.type = Image::RGB8;
+  foreground_color.setL (127);
   
   // setup the argument list
   Argument<bool> arg_help ("", "help",
@@ -891,6 +974,42 @@ int main (int argc, char* argv[])
   arg_normalize.Bind (convert_normalize);
   arglist.Add (&arg_normalize);
 
+  Argument<double> arg_brightness ("", "brightness",
+				   "change image brightness",
+				   0.0, 0, 1, true, true);
+  arg_brightness.Bind (convert_brightness);
+  arglist.Add (&arg_brightness);
+
+  Argument<double> arg_contrast ("", "contrast",
+				 "change image contrast",
+				 0.0, 0, 1, true, true);
+  arg_contrast.Bind (convert_contrast);
+  arglist.Add (&arg_contrast);
+
+  Argument<double> arg_gamma ("", "gamma",
+				 "change image gamma",
+				 0.0, 0, 1, true, true);
+  arg_gamma.Bind (convert_gamma);
+  arglist.Add (&arg_gamma);
+
+  Argument<double> arg_hue ("", "hue",
+				 "change image hue",
+				 0.0, 0, 1, true, true);
+  arg_hue.Bind (convert_hue);
+  arglist.Add (&arg_hue);
+
+  Argument<double> arg_saturation ("", "saturation",
+				   "change image saturation",
+				   0.0, 0, 1, true, true);
+  arg_saturation.Bind (convert_saturation);
+  arglist.Add (&arg_saturation);
+
+  Argument<double> arg_lightness ("", "lightness",
+				  "change image lightness",
+				  0.0, 0, 1, true, true);
+  arg_lightness.Bind (convert_lightness);
+  arglist.Add (&arg_lightness);
+  
   Argument<double> arg_scale ("", "scale",
 			      "scale image data using a method suitable for specified factor",
 			      0.0, 0, 1, true, true);
@@ -920,7 +1039,7 @@ int main (int argc, char* argv[])
 				      0.0, 0, 1, true, true);
   arg_ddt_scale.Bind (convert_ddt_scale);
   arglist.Add (&arg_ddt_scale);
-
+  
   Argument<double> arg_box_scale ("", "box-scale",
 				   "(down)scale image data with box filter",
 				  0.0, 0, 1, true, true);
@@ -932,6 +1051,12 @@ int main (int argc, char* argv[])
 			       0, 1, true, true);
   arg_rotate.Bind (convert_rotate);
   arglist.Add (&arg_rotate);
+
+  Argument<double> arg_convolve ("", "convolve",
+			       "convolution matrix",
+			       0, 9999, true, true);
+  arg_convolve.Bind (convert_convolve);
+  arglist.Add (&arg_convolve);
 
   Argument<bool> arg_flip ("", "flip",
 			   "flip the image vertically",
@@ -964,17 +1089,17 @@ int main (int argc, char* argv[])
   arg_edge.Bind (convert_edge);
   arglist.Add (&arg_edge);
   
-  Argument<bool> arg_descew ("", "descew",
-			     "descew digitalized paper",
+  Argument<bool> arg_deskew ("", "deskew",
+			     "deskew digitalized paper",
 			     0, 0, true, true);
-  arg_descew.Bind (convert_descew);
-  arglist.Add (&arg_descew);
+  arg_deskew.Bind (convert_deskew);
+  arglist.Add (&arg_deskew);
 
-  Argument<bool> arg_descew2 ("", "descew2",
-			     "descew digitalized paper try2",
+  Argument<bool> arg_deskew2 ("", "deskew2",
+			     "deskew digitalized paper try2",
 			     0, 0, true, true);
-  arg_descew2.Bind (convert_descew2);
-  arglist.Add (&arg_descew2);
+  arg_deskew2.Bind (convert_deskew2);
+  arglist.Add (&arg_deskew2);
   
   Argument<std::string> arg_resolution ("", "resolution",
 					"set meta data resolution in dpi to x[xy] e.g. 200 or 200x400",
@@ -1000,13 +1125,26 @@ int main (int argc, char* argv[])
   arg_fast_auto_crop.Bind (convert_fast_auto_crop);
   arglist.Add (&arg_fast_auto_crop);
 
+  Argument<bool> arg_invert ("", "negate",
+                             "negates the image",
+                               0, 0, true, true);
+  arg_invert.Bind (convert_invert);
+  arglist.Add (&arg_invert);
+
 
   Argument<std::string> arg_background ("", "background",
 					"background color used for operations",
 					0, 1, true, true);
   arg_background.Bind (convert_background);
   arglist.Add (&arg_background);
-  
+ 
+  Argument<std::string> arg_line ("", "line",
+                                  "draw a line: x1, y1, x2, y2",
+                                   0, 1, true, true);
+  arg_line.Bind (convert_line);
+  arglist.Add (&arg_line);
+
+ 
   // parse the specified argument list - and maybe output the Usage
   if (!arglist.Read (argc, argv))
     return 1;

@@ -24,8 +24,6 @@
 
 include build/top.make
 
-NOT_SRCS += Agg2D.cc
-
 BINARY = libgsmpgfx
 BINARY_EXT = $(X_LIBEXT)
 

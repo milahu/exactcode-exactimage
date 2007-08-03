@@ -503,21 +503,21 @@ pkgcheck () {
 		status_error "mode $mode unknown!"
   esac
 
-  # set WITH var (if it was not set -> optional package)
-  [ "`eval echo \\$$withvar`" = "" ] && eval $withvar=$found
-  [ $found = 0 ] && return 1
-
   # version check
   if [ "$version" ] ; then
 	if check_version "$vermode" "$version" "$ver" ; then
 	  status_result "yes ($ver)"
 	else
 	  status_result "no ($ver)"
-	  return 1
+	  found=0
 	fi
-  else
+  elif [ "$found" = 1 ]; then
 	status_result "yes"
   fi
+
+  # set WITH var (if it was not set -> optional package)
+  [ "`eval echo \\$$withvar`" = "" ] && eval $withvar=$found
+  [ $found = 0 ] && return 1
 
   # fill variables
   var_append ${FLAGSVAR}INCS " " "$incs"

@@ -1,12 +1,18 @@
-#ifndef IMAGE_HH
-#define IMAGE_HH
-
-#include <inttypes.h>
-#include <string>
-
 /* The Plain Old Data encapsulation of pixel, raster data.
- *
- * Only minimal abstraction is done here to allow all sorts of
+ * Copyright (C) 2005 - 2007 René Rebe
+ * 
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; version 2. A copy of the GNU General
+ * Public License can be found in the file LICENSE.
+ * 
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANT-
+ * ABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
+ * Public License for more details.
+ */
+
+/* Only minimal abstraction is done here to allow all sorts of
  * hand optimized low-level optimizations.
  *
  * On loading a codec might be attached. The codec might be querried
@@ -61,7 +67,14 @@
  * copied.
  */
 
+#ifndef IMAGE_HH
+#define IMAGE_HH
+
+#include <inttypes.h>
 #include <string>
+#include <math.h> // for floor
+
+#include <iostream>
 
 // just forward
 class ImageCodec;
@@ -90,6 +103,7 @@ public:
   ImageCodec* getCodec();
   void setCodec (ImageCodec* _codec);
   
+
   bool isModified ();
   
   typedef enum {
@@ -156,8 +170,8 @@ public:
     } yuv;
   } ivalue_t;
 
+  /* TODO: should be unsigned */
   int w, h, bps, spp, xres, yres;
-  
   
 public:
   
@@ -194,6 +208,7 @@ public:
     Image* image;
     
     type_t type;
+    /* TODO: shoudl be unsigned */
     int stride, width, _x;
     ivalue_t value;
 
@@ -609,7 +624,7 @@ public:
     }
     
     // return Luminance
-    inline uint16_t getL ()
+    inline uint16_t getL () const
     {
       switch (type) {
       case GRAY1:
@@ -634,8 +649,8 @@ public:
       }
     }
     
-    // return Luminance
-    inline void getRGB(uint16_t* r, uint16_t* g, uint16_t* b)
+    // return RGB
+    inline void getRGB(uint16_t* r, uint16_t* g, uint16_t* b) const
     {
       switch (type) {
       case GRAY1:
@@ -660,6 +675,59 @@ public:
 	// TODO
 	break;
       }
+    }
+
+    // return RGB
+    inline void getRGB(double& r, double& g, double& b) const
+    {
+      switch (type) {
+      case GRAY1:
+      case GRAY2:
+      case GRAY4:
+      case GRAY8:
+	r = g = b = (double)value.gray / 0xff; return; break;
+      case GRAY16:
+	r = g = b = (double)value.gray / 0xffff; return; break;
+      case RGB8:
+	r = (double)value.rgb.r / 0xff;
+	g = (double)value.rgb.g / 0xff;
+	b = (double)value.rgb.b / 0xff;
+	return;
+	break;
+      case RGB16:
+	r = (double)value.rgb.r / 0xffff;
+	g = (double)value.rgb.g / 0xffff;
+	b = (double)value.rgb.b / 0xffff;
+	return;
+	break;
+      case CMYK8:
+	// TODO
+	break;
+      case YUV8:
+	// TODO
+	break;
+      }
+    }
+    
+    // return HSV
+    inline void getHSV(double& h, double& s, double& v) const
+    {
+      double r, g, b;
+      getRGB (r, g, b);
+      
+      const double min = std::min (std::min (r, g), b);
+      const double max = std::max (std::max (r, g), b);
+      const double delta = max - min;
+      
+      v = max;
+      s = max == .0 ? 0 : 1. - min / max;
+      
+      if (max == r) // yellow - magenta
+	h = 60. * (g - b) / delta + (g >= b ? 0 : 360);
+      else if (max == g) // cyan - yellow
+	h = 60. * (b - r) / delta + 120.;
+      else // magenta - cyan
+	h = 60. * (r - g) / delta + 240.;
     }
     
     // set Luminance
@@ -715,6 +783,90 @@ public:
 	// TODO
 	break;
       }
+    }
+
+    // set RGB
+    inline void setRGB(double r, double g, double b)
+    {
+      switch (type) {
+      case GRAY1:
+      case GRAY2:
+      case GRAY4:
+      case GRAY8:
+	value.gray = (int) ((.21267 * r + .71516 * g + .07217 * b) * 0xff);
+	return;
+	break;
+      case GRAY16:
+	value.gray = (int) ((.21267 * r + .71516 * g + .07217 * b) * 0xffff);
+	return;
+	break;
+      case RGB8:
+	value.rgb.r = (int) (r * 0xff);
+	value.rgb.g = (int) (g * 0xff);
+	value.rgb.b = (int) (b * 0xff);
+	return;
+	break;
+      case RGB16:
+	value.rgb.r = (int) (r * 0xffff);
+	value.rgb.g = (int) (g * 0xffff);
+	value.rgb.b = (int) (b * 0xffff);
+	return;
+      case CMYK8:
+	// TODO
+	break;
+      case YUV8:
+	// TODO
+	break;
+      }
+    }
+    
+    // set HSV
+    inline void setHSV(double h, double s, double v)
+    {
+      double r, g, b;
+      
+      h /= 60.;
+      const int i = (int) (floor(h)) % 6;
+      
+      const double f = h - i;
+      const double p = v * (1 - s);
+      const double q = v * (1 - f * s);
+      const double t = v * (1 - (1. - f) * s);
+      
+      switch (i) {
+      case 0:
+	r = v;
+	g = t;
+	b = p;
+	break;
+      case 1:
+	r = q;
+	g = v;
+	b = p;
+	break;
+      case 2:
+	r = p;
+	g = v;
+	b = t;
+	break;
+      case 3:
+	r = p;
+	g = q;
+	b = v;
+	break;
+      case 4:
+	r = t;
+	g = p;
+	b = v;
+	break;
+      default: // case 5:
+	r = v;
+	g = p;
+	b = q;
+	break;
+      }
+      
+      setRGB (r, g, b);
     }
     
     inline void set (const iterator& other) {
@@ -784,11 +936,13 @@ public:
   iterator end () {
     return iterator(this, true);
   }
+
+  void copyMeta (const Image& other);
   
 protected:
-  void copyMeta (const Image& other);
 };
 
-typedef struct { unsigned char r, g, b; } rgb;
+typedef struct { uint8_t r, g, b; } rgb;
+typedef struct { uint16_t r, g, b; } rgb16;
 
 #endif

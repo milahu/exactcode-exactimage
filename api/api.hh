@@ -40,7 +40,8 @@ void deleteImage (Image* image);
 
 // copy the image's pixel and meta data
 Image* copyImage (Image* image);
-
+Image* copyImageCropRotate (Image* image, unsigned int x, unsigned int y,
+			   unsigned int w, unsigned int h, double angle);
 
 // decode image from memory data of size n
 #ifdef SWIG
@@ -136,6 +137,21 @@ void imageCrop (Image* image, unsigned int x, unsigned int y, unsigned int w, un
 //  the bottom crop enabled by default)
 void imageFastAutoCrop (Image* image);
 
+// color controls
+
+void setForegroundColor (double r, double g, double b);
+void setBackgroundColor (double r, double g, double b);
+
+void imageInvert (Image* image);
+void imageBrightnessContrastGamma (Image* image, double brightness, double contrast, double gamma);
+void imageHueSaturationLightness (Image* image, double hue, double saturation, double lightness);
+
+// vector elements
+void setLineWidth (double width);
+void imageDrawLine (Image* image, double x, double y, double x2, double y2);
+void imageDrawRectange (Image* image, double x, double y, double x2, double y2);
+void imageDrawText (Image* image, double x, double y, char* text, double height);
+
 // advanced all-in-one algorithms
 void imageOptimize2BW (Image* image, int low = 0, int high = 255,
 		       int threshold = 170,
@@ -179,3 +195,39 @@ bool imageIsEmpty (Image* image, double percent, int margin);
 char** imageDecodeBarcodes (Image* image, const char* codes,
 			    int min_length, int max_length);
 #endif
+
+/* contour matching functions
+ * attention:
+ * this part of the api is in an evaluation phase and not yet written in stone !!
+ */
+
+class Contours;
+class LogoRepresentation;
+
+Contours* newContours(Image* image, int low = 0, int high = 0,
+		       int threshold = 0,
+		       int radius = 3, double standard_deviation = 2.1);
+
+
+void deleteContours(Contours* contours);
+
+LogoRepresentation* newRepresentation(Contours* logo_contours,
+			    int max_feature_no=10,
+			    int max_avg_tolerance=20,
+			    int reduction_shift=3,
+			    double maximum_angle=0.0,
+			    double angle_step=0.0);
+
+void deleteRepresentation(LogoRepresentation* representation);
+
+double matchingScore(LogoRepresentation* representation, Contours* image_contours);
+
+// theese are valid after call to MatchingScore()
+double logoAngle(LogoRepresentation* representation);
+int logoTranslationX(LogoRepresentation* representation);
+int logoTranslationY(LogoRepresentation* representation);
+
+int inverseLogoTranslationX(LogoRepresentation* representation, Image* image);
+int inverseLogoTranslationY(LogoRepresentation* representation, Image* image);
+
+void drawMatchedContours(LogoRepresentation* representation, Image* image);

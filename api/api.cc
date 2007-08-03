@@ -1,3 +1,5 @@
+#include <math.h>
+
 #include <string>
 #include <vector>
 #include <sstream>
@@ -14,6 +16,9 @@
 
 #include <optimize2bw.hh>
 #include <empty-page.hh>
+#include <ContourMatching.hh>
+
+#include <vectorial.hh>
 
 #include "api.hh"
 
@@ -32,6 +37,12 @@ Image* copyImage (Image* other)
   Image* image = new Image;
   *image = *other;
   return image;
+}
+
+Image* copyImageCropRotate (Image* image, unsigned int x, unsigned int y,
+			   unsigned int w, unsigned int h, double angle)
+{
+  return copy_crop_rotate (*image, x, y, w, h, angle);
 }
 
 bool decodeImage (Image* image, char* data, int n)
@@ -130,7 +141,8 @@ void imageSetYres (Image* image, int yres)
 
 // image manipulation
 
-Image::iterator background;
+static Image::iterator background_color;
+static Image::iterator foreground_color;
 
 bool imageConvertColorspace (Image* image, const char* target_colorspace)
 {
@@ -139,7 +151,7 @@ bool imageConvertColorspace (Image* image, const char* target_colorspace)
 
 void imageRotate (Image* image, double angle)
 {
-  rotate (*image, angle, background);
+  rotate (*image, angle, background_color);
 }
 
 void imageFlipX (Image* image)
@@ -181,6 +193,43 @@ void imageFastAutoCrop (Image* image)
 {
   fastAutoCrop (*image);
 }
+
+// color controlls
+
+void setForegroundColor (double r, double g, double b)
+{
+  foreground_color.setRGB ((uint16_t)(r*0xff), (uint16_t)(g*0xff), (uint16_t)(b*0xff));
+}
+
+void setBackgroundColor (double r, double g, double b)
+{
+  background_color.setRGB ((uint16_t)(r*0xff), (uint16_t)(g*0xff), (uint16_t)(b*0xff));
+}
+
+// vector elements
+
+static drawStyle style;
+
+void setLineWidth (double width)
+{
+  style.width = width;
+}
+
+void imageDrawLine (Image* image, double x, double y, double x2, double y2)
+{
+  drawLine (*image, x, y, x2, y2, foreground_color, style);
+}
+
+void imageDrawRectange (Image* image, double x, double y, double x2, double y2)
+{
+  drawRectange (*image, x, y, x2, y2, foreground_color, style);
+}
+
+void imageDrawText (Image* image, double x, double y, char* text, double height)
+{
+  drawText (*image, x, y, text, height, foreground_color);
+}
+
 
 void imageOptimize2BW (Image* image, int low, int high,
 		       int threshold,
@@ -239,3 +288,103 @@ char** imageDecodeBarcodes (Image* image, const char* c,
 }
 
 #endif
+
+
+Contours* newContours(Image* image, int low, int high,
+		      int threshold,
+		      int radius, double standard_deviation)
+{
+  optimize2bw (*image, low, high, threshold, 0, radius, standard_deviation);
+  if (threshold==0)
+    threshold=200;
+  FGMatrix m(*image, threshold);
+  return new Contours(m);
+}
+
+void deleteContours(Contours* contours)
+{
+  delete contours;
+}
+
+LogoRepresentation* newRepresentation(Contours* logo_contours,
+			    int max_feature_no,
+			    int max_avg_tolerance,
+			    int reduction_shift,
+			    double maximum_angle,
+			    double angle_step)
+{
+  return new LogoRepresentation(logo_contours,
+				max_feature_no,
+				max_avg_tolerance,
+				reduction_shift,
+				maximum_angle,
+				angle_step);
+}
+
+void deleteRepresentation(LogoRepresentation* representation)
+{
+  delete representation;
+}
+
+double matchingScore(LogoRepresentation* representation, Contours* image_contours)
+{
+  return representation->Score(image_contours);
+}
+
+// theese are valid after call to matchingScore()
+double logoAngle(LogoRepresentation* representation)
+{
+  return representation->rot_angle;
+}
+
+int logoTranslationX(LogoRepresentation* representation)
+{
+  return representation->logo_translation.first;
+}
+
+int logoTranslationY(LogoRepresentation* representation)
+{
+  return representation->logo_translation.second;
+}
+
+int inverseLogoTranslationX(LogoRepresentation* representation, Image* image)
+{
+  return representation->CalculateInverseTranslation(image->w/2, image->h/2).first;
+}
+
+int inverseLogoTranslationY(LogoRepresentation* representation, Image* image)
+{
+  return representation->CalculateInverseTranslation(image->w/2, image->h/2).second;
+}
+
+
+void drawMatchedContours(LogoRepresentation* representation, Image* image)
+{
+  int tx=representation->logo_translation.first;
+  int ty=representation->logo_translation.second;
+  double angle=M_PI * representation->rot_angle / 180.0;
+
+  for (unsigned int i=0; i<representation->mapping.size(); i++) {
+    double trash;
+    Contours::Contour transformed;
+    RotCenterAndReduce(*(representation->mapping[i].first), transformed, angle, 0, 0, trash, trash);
+    DrawTContour(*image, transformed, tx, ty, 0,0,255);
+    DrawContour(*image, *(representation->mapping[i].second), 0,255,0);
+  }
+}
+
+
+void imageInvert (Image* image)
+{
+  invert (*image);
+}
+
+void imageBrightnessContrastGamma (Image* image, double brightness, double contrast, double gamma)
+{
+  brightness_contrast_gamma (*image, brightness, contrast, gamma);
+}
+
+void imageHueSaturationLightness (Image* image, double hue, double saturation, double lightness)
+{
+  hue_saturation_lightness (*image, hue, saturation, lightness);
+}

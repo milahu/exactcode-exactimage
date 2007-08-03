@@ -26,15 +26,17 @@ endif
 Q = @
 
 ifneq ($(X_BUILD_IMPLICIT),0)
+ifneq ($(X_NO_INSTALL),1)
   all:: $($(X_MODULE)_BINARY)
   install:: $($(X_MODULE)_BINARY)
 	$(Q)for x in $^; do \
 	  case $$x in \
-		*$(X_DYNEXT) ) echo INSTALL DYNLIB $$x; install $$x $(DESTDIR)$(libdir) ;; \
+		*$(X_DYNEXT) ) echo INSTALL DYNLIB $$x; install $$x $(DESTDIR)$(libdir)/ ;; \
 		*$(X_LIBEXT) ) ;; \
-		*$(X_EXEEXT) ) echo INSTALL EXEC   $$x; install $$x $(DESTDIR)$(bindir) ;; \
+		*$(X_EXEEXT) ) echo INSTALL EXEC   $$x; install $$x $(DESTDIR)$(bindir)/ ;; \
 	  esac ;\
 	done
+endif
 endif
 
 $(X_MODULE): $($(X_MODULE)_BINARY)
@@ -56,7 +58,7 @@ ifeq ($(words $(BINARY)), 1)
 
 $($(X_MODULE)_OUTPUT)/$(BINARY)$(X_LIBEXT): $($(X_MODULE)_OBJS)
 	@echo '  LINK LIB  $@'
-	$(Q)$(LD) -r -o '$@' $^ 2> /dev/null
+	$(Q)$(LD) -r -o '$@' $^
 #	# no AR anymore due to static initilizers
 #	$(Q)$(AR) r '$@' $^ 2> /dev/null
 #	$(Q)$(RANLIB) '$@'

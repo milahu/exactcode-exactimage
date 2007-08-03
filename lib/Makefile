@@ -12,9 +12,17 @@ else
 NOT_SRCS += bardecode.cc
 endif
 
-CPPFLAGS += -I lib/
+# we we use the built-in Agg, we depend on it, ...
 
-DEPS =
+ifeq "$(WITHLIBAGG)" "0"
+DEPS += $(agg-2.4_BINARY)
+else
+CPPFLAGS += $(LIBAGGINCS)
+LDFLAGS += $(LIBAGGLIBS)
+endif
+
+
+CPPFLAGS += -I lib/
 
 include build/bottom.make
 

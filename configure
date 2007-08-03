@@ -2,13 +2,13 @@
 
 . config/functions
 
-with_options="x11 evas libjpeg libtiff libpng libungif jasper openexr lcms bardecode swig perl"
+with_options="x11 libagg evas libjpeg libtiff libpng libungif jasper openexr lcms bardecode swig perl"
 feature_options="evasgl"
 
 PACKAGE="exact-image"
 VERSION_MAJOR=0
-VERSION_MINOR=3
-VERSION_MICRO=8
+VERSION_MINOR=4
+VERSION_MICRO=0
 
 init
 
@@ -30,6 +30,17 @@ headercheck c++ iostream string iostream sstream fstream || \
 	status_error "Not all tested STL headers are present - please install them."
 
 pkgcheck x11 compile X11 atleast 11.0
+if ! pkgcheck libagg pkg-config LIBAGG atleast 2.4; then
+	cat <<-EOT
+
+		Anti-Grain Geometry was not found - an internal copy
+		will be built as AGG is required to render vector
+		graphics (such as even lines and text).
+		AGG can be obtained from: www.antigrain.com
+
+EOT
+fi
+
 if ! pkgcheck evas pkg-config EVAS atleast 0.9.9; then
 	cat <<-EOT
 

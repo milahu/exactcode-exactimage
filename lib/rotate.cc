@@ -21,7 +21,6 @@
 
 #include "ArgumentList.hh"
 
-#include "tiff.hh"
 #include "Image.hh"
 #include "Codecs.hh"
 
@@ -36,9 +35,8 @@ void flipX (Image& image)
     if (image.getCodec()->flipX(image))
       return;
   
-  int bytes = image.Stride();
+  const int stride = image.Stride();
   uint8_t* data = image.getRawData();
-  // TODO: 16bps
   switch (image.spp * image.bps)
     {
     case 1:
@@ -62,11 +60,11 @@ void flipX (Image& image)
 	
 	for (int y = 0; y < image.h; ++y)
 	  {
-	    uint8_t* row = &data [y*bytes];
-	    for (int x = 0; x < bytes/2; ++x) {
+	    uint8_t* row = &data [y*stride];
+	    for (int x = 0; x < stride/2; ++x) {
 	      uint8_t v = row [x];
-	      row[x] = reversed_bits [row[bytes - 1 - x]];
-	      row[bytes - 1 - x] = reversed_bits[v];
+	      row[x] = reversed_bits [row[stride - 1 - x]];
+	      row[stride - 1 - x] = reversed_bits[v];
 	    }
 	  }
       }
@@ -75,11 +73,24 @@ void flipX (Image& image)
       {
 	for (int y = 0; y < image.h; ++y)
 	  {
-	    uint8_t* row = &data [y*bytes];
-	    for (int x = 0; x < bytes/2; ++x) {
+	    uint8_t* row = &data [y*stride];
+	    for (int x = 0; x < image.w/2; ++x) {
 	      uint8_t v = row [x];
-	      row[x] = row[bytes - 1 - x];
-	      row[bytes - 1 - x] = v;
+	      row[x] = row[image.w - 1 - x];
+	      row[image.w - 1 - x] = v;
+	    }
+	  }
+      }
+      break;
+    case 16:
+      {
+	for (int y = 0; y < image.h; ++y)
+	  {
+	    uint16_t* row = (uint16_t*) &data [y*stride];
+	    for (int x = 0; x < image.w/2; ++x) {
+	      uint16_t v = row [x];
+	      row[x] = row[image.w - 1 - x];
+	      row[image.w - 1 - x] = v;
 	    }
 	  }
       }
@@ -87,9 +98,21 @@ void flipX (Image& image)
     case 24:
       {
 	for (int y = 0; y < image.h; ++y) {
-	  rgb* rgb_row = (rgb*) &data[y*bytes]; 
+	  rgb* rgb_row = (rgb*) &data[y*stride]; 
 	  for (int x = 0; x < image.w/2; ++x) {
 	    rgb v = rgb_row [x];
+	    rgb_row[x] = rgb_row[image.w - 1 - x];
+	    rgb_row[image.w - 1 - x] = v;
+	  }
+	}
+      }
+      break;
+    case 48:
+      {
+	for (int y = 0; y < image.h; ++y) {
+	  rgb16* rgb_row = (rgb16*) &data[y*stride]; 
+	  for (int x = 0; x < image.w/2; ++x) {
+	    rgb16 v = rgb_row [x];
 	    rgb_row[x] = rgb_row[image.w - 1 - x];
 	    rgb_row[image.w - 1 - x] = v;
 	  }
@@ -110,7 +133,6 @@ void flipY (Image& image)
     if (image.getCodec()->flipY(image))
       return;
   
-  // TODO: 16bps
   int bytes = image.Stride();
   uint8_t* data = image.getRawData();
   for (int y = 0; y < image.h / 2; ++y)
@@ -308,8 +330,8 @@ void rotate (Image& image, double angle, Image::iterator background)
   Image::iterator it = image.begin();
   Image::iterator orig_it = orig_image.begin();
   
-  double cached_sin = sin (angle);
-  double cached_cos = cos (angle);
+  const double cached_sin = sin (angle);
+  const double cached_cos = cos (angle);
 
   for(int y = 0; y < image.h; ++y)
       for(int x = 0; x < image.w; ++x)
@@ -346,4 +368,63 @@ void rotate (Image& image, double angle, Image::iterator background)
 	  ++it;
 	}
   image.setRawData ();
+}
+
+Image* copy_crop_rotate (Image& image, unsigned int x_start, unsigned int y_start,
+			 unsigned int w, unsigned int h,
+			 double angle)
+{
+  angle = fmod (angle, 360);
+  if (angle < 0)
+    angle += 360;
+  
+  // trivial code just for testing, to be optimized
+  
+  angle = angle / 180 * M_PI;
+  
+  Image* new_image = new Image;
+  new_image->copyMeta (image);
+  new_image->New (w, h);
+  
+  Image::iterator it = new_image->begin();
+  Image::iterator orig_it = image.begin();
+  
+  const double cached_sin = sin (angle);
+  const double cached_cos = cos (angle);
+
+  Image::iterator background = image.begin();  background.setL (0);
+  
+  for(int y = 0; y < h; ++y)
+      for(int x = 0; x < w; ++x)
+	{
+	  const double ox = (  x * cached_cos + y * cached_sin) + x_start;
+	  const double oy = (- x * cached_sin + y * cached_cos) + y_start;
+	  
+	  if (ox >= 0 && oy >= 0 &&
+	      ox < image.w && oy < image.h) {
+	    
+	    int oxx = (int)floor(ox);
+	    int oyy = (int)floor(oy);
+	    
+	    int oxx2 = std::min (oxx+1, image.w-1);
+	    int oyy2 = std::min (oyy+1, image.h-1);
+	    
+	    int xdist = (int) ((ox - oxx) * 256);
+	    int ydist = (int) ((oy - oyy) * 256);
+	    
+	    it.set ( (
+		      *orig_it.at (oxx,  oyy ) * (256-xdist) * (256-ydist) +
+		      *orig_it.at (oxx2, oyy ) * xdist       * (256-ydist) +
+		      *orig_it.at (oxx,  oyy2) * (256-xdist) * ydist +
+		      *orig_it.at (oxx2, oyy2) * xdist       * ydist
+		      ) /
+		     (256 * 256) );
+	  }
+	  else
+	    it.set (background);
+	  
+	  ++it;
+	}
+  
+  return new_image;
 }
