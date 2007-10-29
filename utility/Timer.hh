@@ -7,8 +7,8 @@
  * the ./scripts/Create-CopyPatch script. Do not edit this copyright text!
  * 
  * GSMP: utility/include/Timer.hh
- * General Sound Manipulation Program is Copyright (C) 2000 - 2004
- *   Valentin Ziegler and René Rebe
+ * General Sound Manipulation Program is Copyright (C) 2000 - 2007
+ *   Valentin Ziegler and RenÃ© Rebe
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -30,8 +30,10 @@
 #ifndef UTILITY__TIMER_HH__
 #define UTILITY__TIMER_HH__
 
-#include <sys/time.h>  // used by Timer
+#include <sys/time.h> // used by Timer
 #include <sys/times.h> // used by TickTimer
+
+#include <inttypes.h>
 
 #include <iostream>
 #include <string>
@@ -44,10 +46,12 @@ namespace Utility
     Timer ();
     
     void Reset ();
-    long long Delta ();
-    long long PerSecond ();
+    uint64_t Delta ();
+    uint64_t PerSecond ();
     
-    long long Value ();
+    uint64_t Value ();
+
+    const char* Unit () { return "us"; }
     
   private:
     timeval m_start;
@@ -59,13 +63,32 @@ namespace Utility
     TickTimer ();
     
     void Reset ();
-    long long Delta ();
-    long long PerSecond ();
+    uint64_t Delta ();
+    uint64_t PerSecond ();
     
-    long long Value ();
+    uint64_t Value ();
+    
+    const char* Unit () { return "us"; }
     
   private:
     struct tms m_times;
+  };
+  
+  class TimebaseTimer
+  {
+  public:
+    TimebaseTimer ();
+    
+    void Reset ();
+    uint64_t Delta ();
+    uint64_t PerSecond ();
+    
+    uint64_t Value ();
+
+    const char* Unit () { return "cycles"; }
+    
+  private:
+    uint64_t start_tick;
   };
 
   template <typename T>
@@ -77,13 +100,13 @@ namespace Utility
     }
     ~AutoTimer () {
       std::cout << ">> AutoTimer: \"" << m_text
-		<< "\" took: " << m_timer.Delta () << " us" << std::endl;
+		<< "\" took: " << m_timer.Delta () << " " << m_timer.Unit () << std::endl;
     }
     
-    long long Delta () {
+    uint64_t Delta () {
       return m_timer.Delta ();
     }
-    long long PerSecond () {
+    uint64_t PerSecond () {
       return m_timer.PerSecond ();
     }
     
