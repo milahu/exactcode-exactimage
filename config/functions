@@ -445,10 +445,8 @@ pkgcheck () {
 		  cc="`grep CC= $file | sed 's/.*CC="\(.*\)".*/\1/'`"
 		  incs="`grep CFLAGS= $file | sed 's/.* CFLAGS="\(.*\)".*/\1/'`"
 		  libs="`grep LIBS= $file | sed 's/.* LIBS="\(.*\)".*/\1/'`"
-		  if ! $cc $incs $libs $file -o conftest.o \
+		  if $cc $incs $libs $file -o conftest.o \
 		           >>config.log 2>> config.log ; then
-			status_result "no"
-		  else
 			found=1
 			ver="`./conftest.o 2>>config.log`"
 		  fi
@@ -456,9 +454,7 @@ pkgcheck () {
 		;;
 	-config)
 		ver="`$pkg-config --version 2>/dev/null`"
-		if [ $? != 0 -o "$ver" = "" ] ; then
-		  status_result "no"
-		else
+		if [ $? = 0 -a "$ver" != "" ] ; then
 		  incs="`$pkg-config --cflags`"
 		  libs="`$pkg-config --libs`"
 		  found=1
@@ -466,9 +462,7 @@ pkgcheck () {
 		;;
 	pkg-config)
 		ver="`pkg-config $pkg --modversion 2>/dev/null`"
-		if [ $? != 0 -o "$ver" = "" ] ; then
-		  status_result "no"
-		else
+		if [ $? = 0 -a "$ver" != "" ] ; then
 		  incs="`pkg-config $pkg --cflags`"
 		  libs="`pkg-config $pkg --libs`"
 		  found=1
@@ -479,24 +473,18 @@ pkgcheck () {
 		if $prg $arg conftest.c -o conftest.o 2> /dev/null ; then
 		  found=1
 		  libs="$arg" # TODO: is this perfect?
-		else
-		  status_result "no"
 		fi
 		;;
 	header)
 		echo -e "#include <$arg>\nint main () { return 0; }" > conftest.c
 		if $prg conftest.c -o conftest.o 2> /dev/null ; then
 		  found=1
-		else
-		  status_result "no"
 		fi
 		;;
 	shell)
 		ver="`eval $script`"
 		if [ "$ver" ]; then
 		  found=1
-		else
-		  status_result "no"
 		fi
 		;;
 	*)
@@ -504,15 +492,19 @@ pkgcheck () {
   esac
 
   # version check
-  if [ "$version" ] ; then
+  if [ $found = 1 ]; then
+    if [ "$version" ] ; then
 	if check_version "$vermode" "$version" "$ver" ; then
 	  status_result "yes ($ver)"
 	else
 	  status_result "no ($ver)"
 	  found=0
 	fi
-  elif [ "$found" = 1 ]; then
+    else
 	status_result "yes"
+    fi
+  else
+    status_result "no"
   fi
 
   # set WITH var (if it was not set -> optional package)

@@ -7,7 +7,7 @@
  * the ./scripts/Create-CopyPatch script. Do not edit this copyright text!
  * 
  * GSMP: gfx/include/EvasHelper.hh
- * General Sound Manipulation Program is Copyright (C) 2000 - 2004
+ * General Sound Manipulation Program is Copyright (C) 2000 - 2008
  *   Valentin Ziegler and Renebe
  * 
  * This program is free software; you can redistribute it and/or modify
@@ -300,15 +300,19 @@ class EvasImage : public EvasBase {
     return evas_object_image_smooth_scale_get (ob);
   }
 
-
   unsigned char* Data () {
     return (unsigned char*) evas_object_image_data_get (ob, 1); }
 
   void DataUpdateAdd (int x, int y, int w, int h) {
     evas_object_image_data_update_add (ob,x,y,w,h); }
 
-  void SetData (unsigned char* data) { evas_object_image_data_set (ob, data); }
-
+  void SetData (unsigned char* data) {
+#ifdef WITHEVAS_COLOR_PREMUL
+    if (IsAlpha() && data)
+      evas_data_argb_premul ((unsigned int*)data, ImageWidth() * ImageHeight());
+#endif
+    evas_object_image_data_set (ob, data);
+  }
   
   // our helper
   bool SmartLoad (const std::string& fname);
