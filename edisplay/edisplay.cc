@@ -1,6 +1,6 @@
 /*
  * The ExactImage library's displayy compatible command line frontend.
- * Copyright (C) 2006, 2007 René Rebe
+ * Copyright (C) 2006 - 2008 René Rebe
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -285,7 +285,7 @@ int Viewer::Run (bool opengl)
   evas->FontPathPrepend ("/usr/X11/lib/X11/fonts/TrueType/");
   evas->FontPathPrepend ("/opt/e17/share/evas/data/");
   evas->FontPathPrepend ("/usr/X11/share/fonts/TTF/");
-  
+ 
   if (true) {
     evas->ImageCache (1024 * 1024);
     evas->FontCache (256 * 1024);
@@ -420,7 +420,7 @@ int Viewer::Run (bool opengl)
 		  int y = Window2ImageY (ev.xmotion.y);
 		  
 		  if (x <= image->w && y <= image->h) {
-		    uint16_t r, g, b;
+		    uint16_t r = 0, g = 0, b = 0;
 		    
 		    Image::iterator it = image->begin();
 		    it = it.at (x, y);
@@ -575,13 +575,14 @@ int Viewer::Run (bool opengl)
     }
   
   if (evas_image) {
-    free (evas_image->Data());
     delete evas_image;
     evas_image = 0;
   }
   
-  delete evas_bgr_image;
-  evas_bgr_image = 0;
+  delete evas_osd_text1; evas_osd_text1 = 0;
+  delete evas_osd_text2; evas_osd_text2 = 0;
+  delete evas_osd_rect;  evas_osd_rect = 0;
+  delete evas_bgr_image; evas_bgr_image = 0;
   
   delete evas;
   evas = 0;
@@ -627,9 +628,11 @@ bool Viewer::Load ()
   
   if (!ImageCodec::Read(*it, *image)) {
     // TODO: fix to gracefully handle this
-    cerr << "Could not read the file " << *it << endl;
+    cerr << "Error loading file: " << *it << endl;
     return false;
   }
+
+  if (false)
   cerr << "Loaded: '" << *it
        << "', " << image->w << "x" << image->h
        << " @ " << image->xres << "x" << image->yres
@@ -758,7 +761,7 @@ int main (int argc, char** argv)
     {
       cerr << "Exact image viewer (edisplay)."
 	   << endl << "Version " VERSION
-	   <<  " - Copyright (C) 2006 - 2007 by René Rebe" << std::endl
+	   <<  " - Copyright (C) 2006 - 2008 by René Rebe" << std::endl
 	   << "Usage:" << endl;
       
       arglist.Usage (cerr);

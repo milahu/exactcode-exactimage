@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2006, 2007 René Rebe
+ * Copyright (C) 2006 - 2008 René Rebe, ExactCODE GmbH Germany.
  *           (C) 2006, 2007 Archivista GmbH, CH-8042 Zuerich
  * 
  * This program is free software; you can redistribute it and/or modify
@@ -11,7 +11,9 @@
  * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANT-
  * ABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
  * Public License for more details.
- * 
+ *
+ * Alternatively, commercial licensing options are available from the
+ * copyright holder ExactCODE GmbH Germany.
  */
 
 #include <math.h>
@@ -22,6 +24,7 @@
 #include "ArgumentList.hh"
 
 #include "Image.hh"
+#include "ImageIterator2.hh"
 #include "Codecs.hh"
 
 #include "rotate.hh"
@@ -35,7 +38,7 @@ void flipX (Image& image)
     if (image.getCodec()->flipX(image))
       return;
   
-  const int stride = image.Stride();
+  const int stride = image.stride();
   uint8_t* data = image.getRawData();
   switch (image.spp * image.bps)
     {
@@ -52,7 +55,7 @@ void flipX (Image& image)
 	for (int i = 0; i < 256; ++i) {
 	  uint8_t rev = 0, v = i;
 	  for (int j = 0; j < 8/bps; ++j) {
-	    rev = rev << bps | v & mask;
+	    rev = (rev << bps) | (v & mask);
 	    v >>= bps;
 	  }
 	  reversed_bits[i] = rev;
@@ -133,7 +136,7 @@ void flipY (Image& image)
     if (image.getCodec()->flipY(image))
       return;
   
-  int bytes = image.Stride();
+  int bytes = image.stride();
   uint8_t* data = image.getRawData();
   for (int y = 0; y < image.h / 2; ++y)
     {
@@ -286,21 +289,78 @@ void rot90 (Image& image, int angle)
   image.setRawData (rot_data);
 }
 
+template <typename T>
+struct rotate_template
+{
+  void operator() (Image& image, double angle, const Image::iterator& background)
+  {
+    angle = angle / 180 * M_PI;
+  
+    const int xcent = image.w / 2;
+    const int ycent = image.h / 2;
+  
+    Image orig_image; orig_image.copyTransferOwnership(image);
+    image.resize (image.w, image.h);
 
-void rotate (Image& image, double angle, Image::iterator background)
+    const double cached_sin = sin (angle);
+    const double cached_cos = cos (angle);
+  
+    T it (image);
+    T orig_it (orig_image);
+  
+    for (int y = 0; y < image.h; ++y)
+      for (int x = 0; x < image.w; ++x)
+	{
+	  double ox =   (x - xcent) * cached_cos + (y - ycent) * cached_sin;
+	  double oy = - (x - xcent) * cached_sin + (y - ycent) * cached_cos;
+	  
+	  ox += xcent;
+	  oy += ycent;
+	  
+	  typename T::accu a;
+	  
+	  if (ox >= 0 && oy >= 0 &&
+	      ox < image.w && oy < image.h)
+	    {
+	      int oxx = (int)floor(ox);
+	      int oyy = (int)floor(oy);
+	      
+	      int oxx2 = std::min (oxx + 1, image.w - 1);
+	      int oyy2 = std::min (oyy + 1, image.h - 1);
+	      
+	      int xdist = (int) ((ox - oxx) * 256);
+	      int ydist = (int) ((oy - oyy) * 256);
+	      
+	      a  = (*orig_it.at(oxx,  oyy))  * ((256 - xdist) * (256 - ydist));
+	      a += (*orig_it.at(oxx2, oyy))  * (xdist         * (256 - ydist));
+	      a += (*orig_it.at(oxx,  oyy2)) * ((256 - xdist) * ydist);
+	      a += (*orig_it.at(oxx2, oyy2)) * (xdist         * ydist);
+	      a /= (256 * 256);
+	    }
+	  else
+	    a = (background);
+	  
+	  it.set (a);
+	  ++it;
+	}
+    image.setRawData ();
+  }
+};
+
+void rotate (Image& image, double angle, const Image::iterator& background)
 {
   angle = fmod (angle, 360);
   if (angle < 0)
     angle += 360;
-  
+      
   if (angle == 0.0)
     return;
-  
+
   // thru the codec?
   if (!image.isModified() && image.getCodec())
     if (image.getCodec()->rotate(image, angle))
-      return;
-  
+       return;
+   
   if (angle == 180.0) {
     flipX (image);
     flipY (image);
@@ -317,30 +377,41 @@ void rotate (Image& image, double angle, Image::iterator background)
     return;
   }
 
-  // trivial code just for testing, to be optimized
-  
-  angle = angle / 180 * M_PI;
-  
-  const int xcent = image.w/2;
-  const int ycent = image.h/2;
-  
-  Image orig_image = image;
-  
-  image.setRawData ((uint8_t*) malloc (image.Stride()*image.h));
-  Image::iterator it = image.begin();
-  Image::iterator orig_it = orig_image.begin();
-  
-  const double cached_sin = sin (angle);
-  const double cached_cos = cos (angle);
+  codegen<rotate_template> (image, angle, background);
+}
 
-  for(int y = 0; y < image.h; ++y)
-      for(int x = 0; x < image.w; ++x)
+template <typename T>
+struct copy_crop_rotate_template
+{
+  Image* operator() (Image& image, int x_start, int y_start,
+		     unsigned int w, unsigned int h,
+		     double angle, const Image::iterator& background)
+  {
+    angle = fmod (angle, 360);
+    if (angle < 0)
+      angle += 360;
+    
+    // trivial code just for testing, to be optimized
+    
+    angle = angle / 180 * M_PI;
+    
+    Image* new_image = new Image;
+    new_image->copyMeta (image);
+    new_image->resize (w, h);
+    
+    T it (*new_image);
+    T orig_it (image);
+    
+    const double cached_sin = sin (angle);
+    const double cached_cos = cos (angle);
+    
+    for (unsigned int y = 0; y < h; ++y)
+      for (unsigned int x = 0; x < w; ++x)
 	{
-	  double ox =   (x-xcent) * cached_cos + (y-ycent) * cached_sin;
-	  double oy = - (x-xcent) * cached_sin + (y-ycent) * cached_cos;
+	  const double ox = ( (double)x * cached_cos + (double)y * cached_sin) + x_start;
+	  const double oy = (-(double)x * cached_sin + (double)y * cached_cos) + y_start;
 	  
-	  ox += xcent;
-	  oy += ycent;
+	  typename T::accu a;
 	  
 	  if (ox >= 0 && oy >= 0 &&
 	      ox < image.w && oy < image.h) {
@@ -354,75 +425,26 @@ void rotate (Image& image, double angle, Image::iterator background)
 	    int xdist = (int) ((ox - oxx) * 256);
 	    int ydist = (int) ((oy - oyy) * 256);
 	    
-	    it.set ( (
-		      *orig_it.at (oxx,  oyy ) * (256-xdist) * (256-ydist) +
-		      *orig_it.at (oxx2, oyy ) * xdist       * (256-ydist) +
-		      *orig_it.at (oxx,  oyy2) * (256-xdist) * ydist +
-		      *orig_it.at (oxx2, oyy2) * xdist       * ydist
-		      ) /
-		     (256 * 256) );
+	    a  = (*orig_it.at(oxx,  oyy))  * ((256 - xdist) * (256 - ydist));
+	    a += (*orig_it.at(oxx2, oyy))  * (xdist         * (256 - ydist));
+	    a += (*orig_it.at(oxx,  oyy2)) * ((256 - xdist) * ydist);
+	    a += (*orig_it.at(oxx2, oyy2)) * (xdist         * ydist);
+	    a /= (256 * 256);
 	  }
 	  else
-	    it.set (background);
+	    a = (background);
 	  
+	  it.set (a);
 	  ++it;
 	}
-  image.setRawData ();
-}
+    return new_image;
+  }
+};
 
 Image* copy_crop_rotate (Image& image, int x_start, int y_start,
 			 unsigned int w, unsigned int h,
-			 double angle, Image::iterator background)
+			 double angle, const Image::iterator& background)
 {
-  angle = fmod (angle, 360);
-  if (angle < 0)
-    angle += 360;
-  
-  // trivial code just for testing, to be optimized
-  
-  angle = angle / 180 * M_PI;
-  
-  Image* new_image = new Image;
-  new_image->copyMeta (image);
-  new_image->New (w, h);
-  
-  Image::iterator it = new_image->begin();
-  Image::iterator orig_it = image.begin();
-  
-  const double cached_sin = sin (angle);
-  const double cached_cos = cos (angle);
-
-  for (int y = 0; y < h; ++y)
-      for (int x = 0; x < w; ++x)
-	{
-	  const double ox = ((double) x * cached_cos + y * cached_sin) + x_start;
-	  const double oy = ((double)-x * cached_sin + y * cached_cos) + y_start;
-	  
-	  if (ox >= 0 && oy >= 0 &&
-	      ox < image.w && oy < image.h) {
-	    
-	    int oxx = (int)floor(ox);
-	    int oyy = (int)floor(oy);
-	    
-	    int oxx2 = std::min (oxx+1, image.w-1);
-	    int oyy2 = std::min (oyy+1, image.h-1);
-	    
-	    int xdist = (int) ((ox - oxx) * 256);
-	    int ydist = (int) ((oy - oyy) * 256);
-	    
-	    it.set ( (
-		      *orig_it.at (oxx,  oyy ) * (256-xdist) * (256-ydist) +
-		      *orig_it.at (oxx2, oyy ) * xdist       * (256-ydist) +
-		      *orig_it.at (oxx,  oyy2) * (256-xdist) * ydist +
-		      *orig_it.at (oxx2, oyy2) * xdist       * ydist
-		      ) /
-		     (256 * 256) );
-	  }
-	  else
-	    it.set (background);
-	  
-	  ++it;
-	}
-  
-  return new_image;
+  return codegen_return<Image*, copy_crop_rotate_template> (image, x_start, y_start,
+							    w, h, angle, background);
 }

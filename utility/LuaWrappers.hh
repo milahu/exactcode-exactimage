@@ -1,0 +1,402 @@
+// Copyright by Valentin Ziegler, 2008
+
+// The aim of this file is to create code for
+// FunctionWrapper_*_* and MethodWrapper_*_* classes
+// as well as the Call_*_* functions
+
+// Hint: if you want a more readable version of this file,
+// use g++ -E
+
+// Sorry for the grave hack,
+// c++ templates definitly suck at variadic signatures...
+
+// please port me to the next c++ standard !!
+
+// the macro hackery in this file iterates from N=7 to N=0
+// and includes this file once for each iteration.
+
+// name(X) is X##N
+// ai(X) is "X" if i<=N, ignored otherwise
+// aic(X) is ",X" if i<=N, ignored otherwise
+// comma is "," if i>=0
+
+#ifndef N
+#define N 7
+#define comma ,
+#define name(X) X##7
+#define a1(X) X
+#define a1c(X) ,X
+#define a2(X) X
+#define a2c(X) ,X
+#define a3(X) X
+#define a3c(X) ,X
+#define a4(X) X
+#define a4c(X) ,X
+#define a5(X) X
+#define a5c(X) ,X
+#define a6(X) X
+#define a6c(X) ,X
+#define a7(X) X
+#define a7c(X) ,X
+#elif N > 6
+#undef N
+#undef name
+#undef a7
+#undef a7c
+#define N 6
+#define a7(X)
+#define a7c(X)
+#define name(X) X##6
+#elif N > 5
+#undef N
+#undef name
+#undef a6
+#undef a6c
+#define N 5
+#define a6(X)
+#define a6c(X)
+#define name(X) X##5
+#elif N > 4
+#undef N
+#undef name
+#undef a5
+#undef a5c
+#define N 4
+#define a5(X)
+#define a5c(X)
+#define name(X) X##4
+#elif N > 3
+#undef N
+#undef name
+#undef a4
+#undef a4c
+#define N 3
+#define a4(X)
+#define a4c(X)
+#define name(X) X##3
+#elif N > 2
+#undef N
+#undef name
+#undef a3
+#undef a3c
+#define N 2
+#define a3(X)
+#define a3c(X)
+#define name(X) X##2
+#elif N > 1
+#undef N
+#undef name
+#undef a2
+#undef a2c
+#define N 1
+#define a2(X)
+#define a2c(X)
+#define name(X) X##1
+#elif N > 0
+#undef N
+#undef comma
+#undef name
+#undef a1
+#undef a1c
+#define N 0
+#define comma
+#define a1(X)
+#define a1c(X)
+#define name(X) X##0
+#endif
+
+
+
+
+// content starts here
+
+
+
+
+template <
+  typename RET
+  a1c(typename P1)
+  a2c(typename P2)
+  a3c(typename P3)
+  a4c(typename P4)
+  a5c(typename P5)
+  a6c(typename P6)
+  a7c(typename P7),
+  RET (*F)(a1(P1)a2c(P2)a3c(P3)a4c(P4)a5c(P5)a6c(P6)a7c(P7))>
+class name(FunctionWrapper_1_)
+{
+public:
+  typedef void myobjectT;
+  
+  static int Wrapper  (lua_State* L)
+  {
+    DataWrapper<RET>::Pack (L,F(
+				a1(DataWrapper<P1>::Unpack(L, 1))
+				a2c(DataWrapper<P2>::Unpack(L, 2))
+				a3c(DataWrapper<P3>::Unpack(L, 3))
+				a4c(DataWrapper<P4>::Unpack(L, 4))
+				a5c(DataWrapper<P5>::Unpack(L, 5))
+				a6c(DataWrapper<P6>::Unpack(L, 6))
+				a7c(DataWrapper<P7>::Unpack(L, 7))
+			      ));
+    return 1;
+  }
+
+  static const bool hasmeta=false;
+};
+
+
+template <
+  a1(typename P1)
+  a2c(typename P2)
+  a3c(typename P3)
+  a4c(typename P4)
+  a5c(typename P5)
+  a6c(typename P6)
+  a7c(typename P7)
+  comma
+  void (*F)(a1(P1)a2c(P2)a3c(P3)a4c(P4)a5c(P5)a6c(P6)a7c(P7))>
+class name(FunctionWrapper_0_)
+{
+public:
+  typedef void myobjectT;
+  
+  static int Wrapper  (lua_State* L)
+  {
+    F(
+      a1(DataWrapper<P1>::Unpack(L, 1))
+      a2c(DataWrapper<P2>::Unpack(L, 2))
+      a3c(DataWrapper<P3>::Unpack(L, 3))
+      a4c(DataWrapper<P4>::Unpack(L, 4))
+      a5c(DataWrapper<P5>::Unpack(L, 5))
+      a6c(DataWrapper<P6>::Unpack(L, 6))
+      a7c(DataWrapper<P7>::Unpack(L, 7))
+      );
+    return 0;
+  }
+
+  static const bool hasmeta=false;
+};
+
+
+template <
+  a1(typename P1)
+  a2c(typename P2)
+  a3c(typename P3)
+  a4c(typename P4)
+  a5c(typename P5)
+  a6c(typename P6)
+  a7c(typename P7)
+  comma
+  int (*F)(lua_State* a1c(P1)a2c(P2)a3c(P3)a4c(P4)a5c(P5)a6c(P6)a7c(P7))>
+class name(FunctionWrapper_N_)
+{
+public:
+  typedef void myobjectT;
+  
+  static int Wrapper  (lua_State* L)
+  {
+    return F(L
+      a1c(DataWrapper<P1>::Unpack(L, 1))
+      a2c(DataWrapper<P2>::Unpack(L, 2))
+      a3c(DataWrapper<P3>::Unpack(L, 3))
+      a4c(DataWrapper<P4>::Unpack(L, 4))
+      a5c(DataWrapper<P5>::Unpack(L, 5))
+      a6c(DataWrapper<P6>::Unpack(L, 6))
+      a7c(DataWrapper<P7>::Unpack(L, 7))
+      );
+  }
+
+  static const bool hasmeta=false;
+};
+
+
+template <
+  typename OBJ, typename DEFOBJ, typename RET
+  a1c(typename P1)
+  a2c(typename P2)
+  a3c(typename P3)
+  a4c(typename P4)
+  a5c(typename P5)
+  a6c(typename P6)
+  a7c(typename P7),
+  RET (DEFOBJ::*F)(a1(P1)a2c(P2)a3c(P3)a4c(P4)a5c(P5)a6c(P6)a7c(P7))>
+class name(MethodWrapper_1_)
+{
+public:
+  typedef OBJ myobjectT;
+
+  static int Wrapper  (lua_State* L)
+  {
+    RET (DEFOBJ::*f)(a1(P1)a2c(P2)a3c(P3)a4c(P4)a5c(P5)a6c(P6)a7c(P7))=F;
+    OBJ* obj=DataWrapper<OBJ*>::Unpack(L,1);
+    DataWrapper<RET>::Pack (L,
+			    (obj->*f)(
+				a1(DataWrapper<P1>::Unpack(L, 2))
+				a2c(DataWrapper<P2>::Unpack(L, 3))
+				a3c(DataWrapper<P3>::Unpack(L, 4))
+				a4c(DataWrapper<P4>::Unpack(L, 5))
+				a5c(DataWrapper<P5>::Unpack(L, 6))
+				a6c(DataWrapper<P6>::Unpack(L, 7))
+				a7c(DataWrapper<P7>::Unpack(L, 8))
+				      ));
+    return 1;
+  }
+
+  static const bool hasmeta=true;
+};
+
+
+template <
+  typename OBJ,
+  typename DEFOBJ
+  a1c(typename P1)
+  a2c(typename P2)
+  a3c(typename P3)
+  a4c(typename P4)
+  a5c(typename P5)
+  a6c(typename P6)
+  a7c(typename P7),
+  void (DEFOBJ::*F)(a1(P1)a2c(P2)a3c(P3)a4c(P4)a5c(P5)a6c(P6)a7c(P7))>
+class name(MethodWrapper_0_)
+{
+public:
+  typedef OBJ myobjectT;
+
+  static int Wrapper  (lua_State* L)
+  {
+    void (DEFOBJ::*f)(a1(P1)a2c(P2)a3c(P3)a4c(P4)a5c(P5)a6c(P6)a7c(P7))=F;
+    OBJ* obj=DataWrapper<OBJ*>::Unpack(L,1);
+    (obj->*f)(
+	      a1(DataWrapper<P1>::Unpack(L, 2))
+	      a2c(DataWrapper<P2>::Unpack(L, 3))
+	      a3c(DataWrapper<P3>::Unpack(L, 4))
+	      a4c(DataWrapper<P4>::Unpack(L, 5))
+	      a5c(DataWrapper<P5>::Unpack(L, 6))
+	      a6c(DataWrapper<P6>::Unpack(L, 7))
+	      a7c(DataWrapper<P7>::Unpack(L, 8))
+	      );
+    return 0;
+  }
+
+  static const bool hasmeta=true;
+};
+
+template <
+  typename OBJ,
+  typename DEFOBJ
+  a1c(typename P1)
+  a2c(typename P2)
+  a3c(typename P3)
+  a4c(typename P4)
+  a5c(typename P5)
+  a6c(typename P6)
+  a7c(typename P7),
+  int (DEFOBJ::*F)(lua_State* a1c(P1)a2c(P2)a3c(P3)a4c(P4)a5c(P5)a6c(P6)a7c(P7))>
+class name(MethodWrapper_N_)
+{
+public:
+  typedef OBJ myobjectT;
+
+  static int Wrapper  (lua_State* L)
+  {
+    int (DEFOBJ::*f)(lua_State* a1c(P1)a2c(P2)a3c(P3)a4c(P4)a5c(P5)a6c(P6)a7c(P7))=F;
+    OBJ* obj=DataWrapper<OBJ*>::Unpack(L,1);
+    return (obj->*f)(L
+	      a1c(DataWrapper<P1>::Unpack(L, 2))
+	      a2c(DataWrapper<P2>::Unpack(L, 3))
+	      a3c(DataWrapper<P3>::Unpack(L, 4))
+	      a4c(DataWrapper<P4>::Unpack(L, 5))
+	      a5c(DataWrapper<P5>::Unpack(L, 6))
+	      a6c(DataWrapper<P6>::Unpack(L, 7))
+	      a7c(DataWrapper<P7>::Unpack(L, 8))
+	      );
+  }
+
+  static const bool hasmeta=true;
+};
+
+
+
+template <
+  typename RET
+  a1c(typename P1)
+  a2c(typename P2)
+  a3c(typename P3)
+  a4c(typename P4)
+  a5c(typename P5)
+  a6c(typename P6)
+  a7c(typename P7),
+  RET panic>
+RET name(Call_1_)(lua_State* L, const char* fname
+		  a1c(P1 p1)a2c(P2 p2)a3c(P3 p3)a4c(P4 p4)a5c(P5 p5)a6c(P6 p6)a7c(P7 p7))
+  {
+    lua_getfield(L, LUA_GLOBALSINDEX, fname);
+    if (lua_isfunction (L, -1)) {
+      a1(DataWrapper<P1>::Pack(L, p1);)
+      a2(DataWrapper<P2>::Pack(L, p2);)
+      a3(DataWrapper<P3>::Pack(L, p3);)
+      a4(DataWrapper<P4>::Pack(L, p4);)
+      a5(DataWrapper<P5>::Pack(L, p5);)
+      a6(DataWrapper<P6>::Pack(L, p6);)
+      a7(DataWrapper<P7>::Pack(L, p7);)
+
+      lua_call(L, N, 1);
+      RET val=DataWrapper<RET>::Unpack(L,-1);
+      lua_pop(L,1); // pop the returned value
+      return val;
+    } else {
+      lua_pop(L,1); // pop the result of lua_getfield
+      return panic;
+    }
+  }
+
+a1(template <
+  a1(typename P1)
+  a2c(typename P2)
+  a3c(typename P3)
+  a4c(typename P4)
+  a5c(typename P5)
+  a6c(typename P6)
+   a7c(typename P7)>)
+void name(Call_0_)(lua_State* L, const char* fname
+		  a1c(P1 p1)a2c(P2 p2)a3c(P3 p3)a4c(P4 p4)a5c(P5 p5)a6c(P6 p6)a7c(P7 p7))
+  {
+    lua_getfield(L, LUA_GLOBALSINDEX, fname);
+    if (lua_isfunction (L, -1)) {
+      a1(DataWrapper<P1>::Pack(L, p1);)
+      a2(DataWrapper<P2>::Pack(L, p2);)
+      a3(DataWrapper<P3>::Pack(L, p3);)
+      a4(DataWrapper<P4>::Pack(L, p4);)
+      a5(DataWrapper<P5>::Pack(L, p5);)
+      a6(DataWrapper<P6>::Pack(L, p6);)
+      a7(DataWrapper<P7>::Pack(L, p7);)
+
+      lua_call(L, N, 0);
+    } else {
+      lua_pop(L,1); // pop the result of lua_getfield
+    }
+  }
+
+// content end
+
+#if N > 0
+#include "LuaWrappers.hh"
+#else
+#undef N
+#undef a1
+#undef a1c
+#undef a2
+#undef a2c
+#undef a3
+#undef a3c
+#undef a4
+#undef a4c
+#undef a5
+#undef a5c
+#undef a6
+#undef a6c
+#undef a7
+#undef a7c
+#undef name
+#endif

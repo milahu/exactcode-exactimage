@@ -1,6 +1,6 @@
 /*
  * Agg to ExactImage bridge.
- * Copyright (C) 2007 René Rebe
+ * Copyright (C) 2007 - 2008  René Rebe
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -59,14 +59,15 @@ public:
 				 unsigned alpha, 
 				 unsigned cover=0)
     {
-      u_int16_t r, g, b; // TODO: a
-      *it; it.getRGB (&r, &g, &b);
+      u_int16_t r = 0, g = 0, b = 0, a = 0;
+      *it; it.getRGBA (&r, &g, &b, &a);
       
       r = (value_type)(((cr - r) * alpha + (r << base_shift)) >> base_shift);
       g = (value_type)(((cg - g) * alpha + (g << base_shift)) >> base_shift);
       b = (value_type)(((cb - b) * alpha + (b << base_shift)) >> base_shift);
+      a = (value_type)((alpha + a) - ((alpha * a + base_mask) >> base_shift));
       
-      it.setRGB (r, g, b);
+      it.setRGBA (r, g, b, a);
       it.set (it);
       //p[Order::A] = (value_type)((alpha + a) - ((alpha * a + base_mask) >> base_shift));
     }
@@ -125,7 +126,14 @@ public:
   int           bounding_ymax();
 
   //--------------------------------------------------------------------
-  void clear(const color_type& c);
+  void clear(const color_type& c)
+  {
+    for (Image::iterator it = m_img->begin(), it_end = m_img->end();
+	 it != it_end; ++it) {
+      it.setRGB ((uint16_t)c.r, (uint16_t)c.g, (uint16_t)c.b);
+      it.set(it);
+    }
+  }
   
   //--------------------------------------------------------------------
   void copy_pixel(int x, int y, const color_type& c);
@@ -175,7 +183,7 @@ public:
 	if(alpha == color_type::base_mask)
 	  {
 	    // ((value_type*)&v)[order_type::A] = c.a;
-	    it.setRGB ((uint16_t)c.r, (uint16_t)c.g, (uint16_t)c.b);
+	    it.setRGBA ((uint16_t)c.r, (uint16_t)c.g, (uint16_t)c.b, (uint16_t)c.a);
 	    do
 	      {
 		it.set(it);
@@ -251,8 +259,7 @@ public:
 	    calc_type alpha = (calc_type(c.a) * (calc_type(*covers) + 1)) >> 8;
 	    if(alpha == color_type::base_mask)
 	      {
-		it.setRGB ((uint16_t)c.r, (uint16_t)c.g, (uint16_t)c.b);
-		//p[order_type::A] = base_mask;
+		it.setRGBA ((uint16_t)c.r, (uint16_t)c.g, (uint16_t)c.b, color_type::base_mask);
 		it.set(it);
 	      }
 	    else
@@ -300,8 +307,7 @@ public:
 	    calc_type alpha = (calc_type(c.a) * (calc_type(*covers) + 1)) >> 8;
 	    if(alpha == color_type::base_mask)
 	      {
-		it.setRGB ((uint16_t)c.r, (uint16_t)c.g, (uint16_t)c.b);
-		//p[order_type::A] = base_mask;
+		it.setRGBA ((uint16_t)c.r, (uint16_t)c.g, (uint16_t)c.b, color_type::base_mask);
 		it.set(it);
 	      }
 	    else

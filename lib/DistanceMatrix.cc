@@ -58,8 +58,7 @@ DistanceMatrix::DistanceMatrix(Image& image, unsigned int fg_threshold)
 {
   Queue queue;
   Init(queue);
-  unsigned int line=0;
-  unsigned int row=0;
+  int line=0, row=0;
   Image::iterator i=image.begin();
   Image::iterator end=image.end();
   for (; i!=end ; ++i) {
@@ -113,7 +112,7 @@ void DistanceMatrix::RunBFS(Queue& queue)
       queue.push_back(QueueElement(queue[pos],direction));
       QueueElement& last=queue.back();
       unsigned int value=last.Value();
-      if (last.x < 0 || last.x >= w || last.y < 0 || last.y >= h || value >= data[last.x][last.y])
+      if (last.x < 0 || last.x >= (int)w || last.y < 0 || last.y >= (int)h || value >= data[last.x][last.y])
 	queue.pop_back();
       else
 	data[last.x][last.y]=value;

@@ -1,5 +1,6 @@
 /*
  * The ExactImage stable external API for use with SWIG.
+ * Copyright (C) 2006 - 2008 René Rebe, ExactCODE GmbH
  * Copyright (C) 2006 René Rebe, Archivista
  * 
  * This program is free software; you can redistribute it and/or modify
@@ -12,6 +13,8 @@
  * ABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
  * Public License for more details.
  * 
+ * Alternatively, commercial licensing options are available from the
+ * copyright holder ExactCODE GmbH Germany.
  */
 
 /*
@@ -27,6 +30,8 @@
  *  can still choose to use the fine grained intern C++ API
  *  [which however is not set in stone {at least not yet}].)
  */
+
+#include <string>
 
 #include "config.h"
 
@@ -44,10 +49,16 @@ Image* copyImageCropRotate (Image* image, unsigned int x, unsigned int y,
 			   unsigned int w, unsigned int h, double angle);
 
 // decode image from memory data of size n
-#ifdef SWIG
+#if defined(SWIG) && !defined(SWIG_CSTRING_UNIMPL)
 %apply (char *STRING, int LENGTH) { (char *data, int n) };
 #endif
+#if !defined(SWIG) || (defined(SWIG) && !defined(SWIG_CSTRING_UNIMPL))
 bool decodeImage (Image* image, char* data, int n);
+#endif
+
+#if !defined(SWIG) || (defined(SWIG) && defined(SWIG_CSTRING_UNIMPL))
+bool decodeImage (Image* image, const std::string& data);
+#endif
 
 // decode image from given filename
 bool decodeImageFile (Image* image, const char* filename);
@@ -56,42 +67,22 @@ bool decodeImageFile (Image* image, const char* filename);
 // encode image to memory, the data is newly allocated and returned
 // return 0 i the image could not be decoded
 
-#ifdef SWIG
-#if 0
-%cstring_output_allocate_size( char ** s, int *slen, free(*$1))
-#else
- // THIS WORKS AROUND WHAT I BELIVE IS A SWIG BUG !!!
- // %typemap(perl5,argout) (char **s, len *slen)  {
- // if (*$1) {
- //   $result = sv_newmortal();
- //   sv_setpvn ($result, (*$1)->data, (*$1)->len);
- // }
- // else
- //   $result = &PL_sv_undef;
- // argvi++;
-%typemap(in, numinputs=0) (char** s, int* slen) (char* a, int b) {
-  $1 = &a;
-  $2 = &b;
-}
-%typemap(argout) (char** s, int* slen) {
-  $result = sv_newmortal();
-  if (*$1 && *$2) {
-    sv_setpvn ($result, *$1, *$2);
-  } else {
-    sv_setsv($result, &PL_sv_undef);
-  }
-  argvi++;
-  XSRETURN(argvi);
-};
+#if defined(SWIG) && !defined(SWIG_CSTRING_UNIMPL)
+%cstring_output_allocate_size(char ** s, int *slen, free(*$1))
 #endif
+#if !defined(SWIG) || (defined(SWIG) && !defined(SWIG_CSTRING_UNIMPL))
+void encodeImage (char **s, int *slen,
+		  Image* image, const char* codec, int quality = 75,
+		  const char* compression = "");
 #endif
-  void encodeImage (char **s, int *slen,
-		    Image* image, const char* codec, int quality = 75,
-		    const char* compression = "");
+#if !defined(SWIG) || (defined(SWIG) && defined(SWIG_CSTRING_UNIMPL))
+const std::string encodeImage (Image* image, const char* codec, int quality = 75,
+                               const char* compression = "");
+#endif
 
 // encode image into specified filename
 bool encodeImageFile (Image* image, const char* filename,
-		      int quality = 100, const char* compression = "");
+		      int quality = 75, const char* compression = "");
 
 
 // image properties
@@ -102,7 +93,7 @@ int imageWidth (Image* image);
 int imageHeight (Image* image);
 
 // returns the name of the image colorspace such as gray, gray2, gray4, rgb8, rgb16, cymk8, cymk16 ...
-char* imageColorspace (Image* image);
+const char* imageColorspace (Image* image);
 
 // returns X and Y resolution
 int imageXres (Image* image);
@@ -124,10 +115,11 @@ void imageFlipX (Image* image);
 void imageFlipY (Image* image);
 
 // best scale (or thru the codec (e.g. JPEG)) or explicit algorithm
-void imageScale (Image* image, double factor);
-void imageNearestScale (Image* image, double factor);
-void imageBoxScale (Image* image, double factor);
-void imageBilinearScale (Image* image, double factor);
+// if yfactor is not specified, the same factor is used for both directions
+void imageScale (Image* image, double factor, double yfactor = .0);
+void imageNearestScale (Image* image, double factor, double yfactor = .0);
+void imageBoxScale (Image* image, double factor, double yfactor = .0);
+void imageBilinearScale (Image* image, double factor, double yfactor = .0);
 
 void imageCrop (Image* image, unsigned int x, unsigned int y, unsigned int w, unsigned int h);
 
@@ -149,8 +141,10 @@ void imageHueSaturationLightness (Image* image, double hue, double saturation, d
 // vector elements
 void setLineWidth (double width);
 void imageDrawLine (Image* image, double x, double y, double x2, double y2);
-void imageDrawRectange (Image* image, double x, double y, double x2, double y2);
+void imageDrawRectangle (Image* image, double x, double y, double x2, double y2);
+#if WITHFREETYPE == 1
 void imageDrawText (Image* image, double x, double y, char* text, double height);
+#endif
 
 // advanced all-in-one algorithms
 void imageOptimize2BW (Image* image, int low = 0, int high = 255,
@@ -170,6 +164,7 @@ bool imageIsEmpty (Image* image, double percent, int margin);
 // returned is an alternating array of codes and types, like
 // "1234", "EAN", "5678", "CODE128", ...
 #ifdef SWIG
+#ifdef SWIGPERL5
 // Creates a new Perl array and places a NULL-terminated char ** into it
 %typemap(out) char** {
   AV *myav;
@@ -192,9 +187,60 @@ bool imageIsEmpty (Image* image, double percent, int margin);
   argvi++;
 }
 #endif
-char** imageDecodeBarcodes (Image* image, const char* codes,
-			    int min_length, int max_length);
 #endif
+char** imageDecodeBarcodesExt (Image* image, const char* codes,
+			       unsigned int min_length = 0,
+                               unsigned int max_length = 0, int multiple = 0);
+#endif
+
+#ifdef SWIG
+#ifdef SWIGPERL5
+// Creates a new Perl array and places a NULL-terminated char ** into it
+%typemap(out) char** {
+  AV *myav;
+  SV **svs;
+  int i = 0,len = 0;
+  /* Figure out how many elements we have */
+  while ($1[len])
+    len++;
+  svs = (SV **) malloc(len*sizeof(SV *));
+  for (i = 0; i < len ; i++) {
+    svs[i] = sv_newmortal();
+    sv_setpv((SV*)svs[i],$1[i]);
+    free ($1[i]);
+  };
+  myav =  av_make(len,svs);
+  free(svs);
+  free($1);
+  $result = newRV((SV*)myav);
+  sv_2mortal($result);
+  argvi++;
+}
+#endif
+#ifdef SWIGLUA
+// Creates a new Lua table and places a NULL-terminated char ** into it
+%typemap(out) char** {
+  lua_newtable(L);
+  int i = 0,len = 0;
+  /* Figure out how many elements we have */
+  while ($1[len])
+    len++;
+  for (i = 0; i < len ; i++) {
+    lua_pushnumber(L, 1.+i);
+    lua_pushstring(L, $1[i]);
+    lua_settable(L, -3);
+    free ($1[i]);
+  };
+  free($1);
+  return 1;
+}
+#endif
+
+#endif
+char** imageDecodeBarcodes (Image* image, const char* codes,
+			    unsigned int min_length = 0,
+                            unsigned int max_length = 0,
+                            int multiple = 0, unsigned int line_skip = 8);
 
 /* contour matching functions
  * attention:

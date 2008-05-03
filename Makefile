@@ -56,7 +56,7 @@ ifeq "$(WITHLIBAGG)" "0"
 include agg-2.4/Makefile
 endif
 
-MODULES = lib codecs econvert edentify ContourMatching
+MODULES = lib codecs bardecode frontends ContourMatching
 include $(addsuffix /Makefile,$(MODULES))
 
 ifeq "$(WITHX11)" "1"
@@ -68,6 +68,23 @@ endif
 
 ifeq "$(WITHSWIG)" "1"
 include api/Makefile
+
+ifeq "$(WITHLUA)" "1"
+include api/lua/Makefile
+endif
+ifeq "$(WITHPERL)" "1"
+include api/perl/Makefile
+endif
+ifeq "$(WITHPHP)" "1"
+include api/php/Makefile
+endif
+ifeq "$(WITHPYTHON)" "1"
+include api/python/Makefile
+endif
+ifeq "$(WITHRUBY)" "1"
+#include api/ruby/Makefile
+endif
+
 endif
 
 check: $(X_OUTARCH)/econvert/econvert$(X_EXEEXT) $(X_OUTARCH)/edentify/edentify$(X_EXEEXT)

@@ -1,5 +1,6 @@
 #include "ContourUtility.hh"
-#include <math.h>
+#include <cmath>
+#include <cstdlib>
 //#include <iostream>
 #include <assert.h>
 #include <stdio.h>
@@ -130,7 +131,7 @@ double L1Dist(const Contours::Contour& a,
 
       //if (forward) {
 	pos++;
-	if (pos >= b.size())
+	if (pos >= (int)b.size())
 	  pos-=b.size();
 	//} else {
 	//	pos--;

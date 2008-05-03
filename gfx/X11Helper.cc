@@ -29,6 +29,8 @@
  * xosd package. -ReneR
  */
 
+#include <string.h>
+#include <stdlib.h>
 #include <iostream>
 
 #include "X11Helper.hh"

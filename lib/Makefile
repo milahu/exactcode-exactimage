@@ -1,4 +1,3 @@
-
 include build/top.make
 
 BINARY = lib
@@ -12,17 +11,19 @@ else
 NOT_SRCS += bardecode.cc
 endif
 
-# we we use the built-in Agg, we depend on it, ...
+# as fallback use the built-in Agg, we depend on it, ...
 
 ifeq "$(WITHLIBAGG)" "0"
 DEPS += $(agg-2.4_BINARY)
 else
 CPPFLAGS += $(LIBAGGINCS)
 LDFLAGS += $(LIBAGGLIBS)
+ifeq "$(WITHFREETYPE)" "1"
+CPPFLAGS += $(FREETYPEINCS)
+LDFLAGS += $(FREETYPELIBS) -laggfontfreetype
+endif
 endif
 
-
-CPPFLAGS += -I lib/
+CPPFLAGS += -I lib -I utility
 
 include build/bottom.make
-

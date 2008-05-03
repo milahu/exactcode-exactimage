@@ -1,5 +1,6 @@
-/* The Plain Old Data encapsulation of pixel, raster data.
- * Copyright (C) 2005 - 2007 René Rebe
+/*
+ * The Plain Old Data encapsulation of pixel, raster data.
+ * Copyright (C) 2005 - 2008 René Rebe
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -10,10 +11,15 @@
  * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANT-
  * ABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
  * Public License for more details.
+ *
+ * Alternatively, commercial licensing options are available from the
+ * copyright holder ExactCODE GmbH Germany.
  */
-
+ 
+#include <string.h> // memcpy
 #include <iostream>
 
+#define DEPRECATED
 #include "Image.hh"
 #include "Codecs.hh"
 
@@ -48,14 +54,14 @@ void Image::copyMeta (const Image& other)
   yres = other.yres;
 }
 
-Image& Image::operator= (Image& other)
+Image& Image::operator= (const Image& other)
 {
   copyMeta (other);
   
   uint8_t* d = other.getRawData();
   if (d) {
-    New (w, h);
-    memcpy (data, d, Stride() * h);
+    resize (w, h);
+    memcpy (data, d, stride() * h);
   }
   else {
     setRawData();
@@ -86,7 +92,7 @@ uint8_t* Image::getRawData () const {
 
 uint8_t* Image::getRawDataEnd () const {
   // we call getRawData as it might have to query the codec to actually load it
-  return getRawData() + h * Stride();
+  return getRawData() + h * stride();
 }
 
 void Image::setRawData () {
@@ -114,12 +120,12 @@ void Image::setRawDataWithoutDelete (uint8_t* _data) {
   setRawData ();
 }
 
-void Image::New (int _w, int _h) {
+void Image::resize (int _w, int _h) {
   w = _w;
   h = _h;
   
   // reuse:
-  setRawDataWithoutDelete ((uint8_t*) realloc (data, Stride() * h));
+  setRawDataWithoutDelete ((uint8_t*) realloc (data, stride() * h));
 }
 
 void Image::setDecoderID (const std::string& id) {

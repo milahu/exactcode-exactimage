@@ -117,12 +117,10 @@ void EvasImage::ApplyAlpha (uint8_t alpha)
   uint8_t* data_end = data + (iw * ih * 4);
 
   while (data_ptr < data_end) {
-//#if __BYTE_ORDER != __BIG_ENDIAN
-    *data_ptr++ = (*data_ptr * alpha) >> 8;
-    *data_ptr++ = (*data_ptr * alpha) >> 8;
-    *data_ptr++ = (*data_ptr * alpha) >> 8;
-//#endif
-    *data_ptr++ = (*data_ptr * alpha) >> 8;
+    *data_ptr = (*data_ptr * alpha) >> 8; data_ptr++;
+    *data_ptr = (*data_ptr * alpha) >> 8; data_ptr++;
+    *data_ptr = (*data_ptr * alpha) >> 8; data_ptr++;
+    *data_ptr = (*data_ptr * alpha) >> 8; data_ptr++;
   }
   
   evas_object_image_data_update_add (ob, 0, 0, iw, ih);
