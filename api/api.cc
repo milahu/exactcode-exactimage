@@ -462,7 +462,7 @@ extern "C" { // missing in the library header ...
 
 char** imageDecodeBarcodesExt (Image* im, const char* c,
 			       unsigned int min_length,
-                               unsigned int max_length, int multiple)
+                               unsigned int max_length, int multiple, int dirs)
 {
   std::string codes = c;
   std::transform (codes.begin(), codes.end(), codes.begin(), tolower);
@@ -610,12 +610,13 @@ char** imageDecodeBarcodesExt (Image* im, const char* c,
     i = max_length;
     STSetParameter (hBarcode, ST_MAX_LEN, &i);
   }
+
+  // 90 degree angles differ from public API SPEC and EI built-ins
+  i = (dirs & 1) | (dirs & 2) << 2 | (dirs & 4) | (dirs & 8) >> 2;
+  STSetParameter(hBarcode, ST_ORIENTATION_MASK, &i);
   
   if (false) // the library has defaults?
     {
-      i = 15; // all directions
-      STSetParameter(hBarcode, ST_ORIENTATION_MASK, &i);
-      
       i = 20;
       STSetParameter(hBarcode, ST_NOISEREDUCTION, &i);
 
@@ -710,7 +711,7 @@ namespace {
 
 char** imageDecodeBarcodes (Image* image, const char* codestr,
 			    unsigned int min_length, unsigned int max_length,
-                            int multiple, unsigned int line_skip)
+                            int multiple, unsigned int line_skip, int dirs)
 {
   codes_t codes = 0;
   // parse the code list
@@ -755,7 +756,7 @@ char** imageDecodeBarcodes (Image* image, const char* codestr,
   while (it2 != std::string::npos);
 
   const int threshold = 150;
-  const directions_t directions = (directions_t) 15; /* all */
+  const directions_t directions = (directions_t)dirs;
   const int concurrent_lines = 4;
 
   std::map<scanner_result_t,int,comp> retcodes;

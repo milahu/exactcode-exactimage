@@ -1,3 +1,21 @@
+/*
+ * Copyright (C) 2007 Valentin Ziegler, ExactCODE GmbH Germany.
+ *               2008 Rene Rebe, ExactCODE GmbH Germany.
+ * 
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; version 2. A copy of the GNU General
+ * Public License can be found in the file LICENSE.
+ * 
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANT-
+ * ABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
+ * Public License for more details.
+ *
+ * Alternatively, commercial licensing options are available from the
+ * copyright holder ExactCODE GmbH Germany.
+ */
+
 #include "Contours.hh"
 
 /*
@@ -99,4 +117,184 @@ Contours::~Contours()
 {
   for (unsigned int i=0; i<contours.size(); i++)
     delete contours[i];
+}
+
+
+
+MidContours::MidContours(const FGMatrix& image)
+{
+  Contour* current = new Contour();
+  contours.push_back (current);
+  
+  // thru the whole "image" in x-direction
+  for (unsigned int y = 0; y < image.h; y++)
+    for (unsigned int x = 0; x < image.w; x++)
+      {
+	// something?
+	if (image(x,y))
+	  {
+	      // search end of region of scanline
+	    const unsigned int x1 = x++;
+	    while (x < image.w && image(x,y))
+	      x++;
+	    
+	    // region [x1,x], midpoint mx:
+	    const unsigned int mx = (x1 + x) / 2;
+	    
+	    current->push_back(std::pair<unsigned int, unsigned int>(mx, y));
+	  }
+      }
+  
+  // thru the whole "image" in x-direction
+  for (unsigned int x = 0; x < image.w; x++)
+    for (unsigned int y = 0; y < image.h; y++)
+      {
+	// something?
+	if (image(x,y))
+	  {
+	    // search end of region of scanline
+	    const unsigned int y1 = y++;
+	    while (y < image.h && image(x,y))
+	      y++;
+	    
+	    // region [y1,y], midpoint mx:
+	    const unsigned int my = (y1 + y) / 2;
+	      
+	    current->push_back(std::pair<unsigned int, unsigned int>(x, my));
+	  }
+      }
+  
+  // TODO: filter duplicates and/or clean spots without neighbour
+  // TODO: sub-pixel accuracy would help
+}
+
+
+
+InnerContours::InnerContours(const FGMatrix& image)
+{
+  VisitMap map(image.w, image.h);
+  for (unsigned int x=0; x<map.w; x++)
+    for (unsigned int y=0; y<map.h; y++)
+      map(x,y) = 0;
+  
+  // distance to border
+  for (unsigned int x=0; x<map.w; x++)
+    for (unsigned int y=0; y<map.h; y++)
+      if (image(x,y))
+	{
+	  int accu = 1;
+	  
+	  for (int r = 1; ; ++r)
+	    {
+	      int add =
+		RecursiveDist(image, x, y, LEFT, r) +
+		RecursiveDist(image, x, y, RIGHT, r) +
+		RecursiveDist(image, x, y, UP, r) +
+		RecursiveDist(image, x, y, DOWN, r);
+	      accu += add;
+	      if (add < 4)
+		break;
+	    }
+	  map(x,y) = accu;
+	}
+  
+  // only use local maxima
+  VisitMap newmap(image.w, image.h);
+  for (unsigned int x = 0; x < map.w; x++)
+    for (unsigned int y = 0; y < map.h; y++)
+      {
+	newmap(x,y) = 0;
+	int d = map(x,y);
+	if (d == 0) continue;
+	
+	if (x > 0 && d < map(x-1, y))
+	  continue;
+	if (y > 0 && d < map(x, y-1))
+	  continue;
+	
+	if (x+1 < map.w && d < map(x+1, y))
+	  continue;
+	if (y+1 < map.h && d < map(x, y+1))
+	  continue;
+	
+	newmap(x,y) = 1;
+      }
+  
+  for (unsigned int x = 0; x < map.w; x++)
+    for (unsigned int y = 0; y < map.h; y++)
+      {
+	if (newmap (x,y)) {
+	  Contour* current = new Contour();
+	  contours.push_back(current);
+	  RecursiveTrace (newmap, current, x, y);
+	}
+      }
+}
+
+bool InnerContours::RecursiveTrace(VisitMap& newmap, Contour* current,
+				   unsigned int x, unsigned int y)
+{
+  if (newmap(x,y)) {
+    newmap(x,y) = 0;
+    current->push_back(std::pair<unsigned int, unsigned int>(x, y));
+    
+    int
+      x1 = x > 0 ? x-1 : 0,
+      y1 = y > 0 ? y-1 : 0,
+      x2 = x+1 < newmap.w ? x+1 : x,
+      y2 = y+1 < newmap.h ? y+1 : y;
+    
+    if (RecursiveTrace (newmap, current, x, y2))
+      return true;
+    if (RecursiveTrace (newmap, current, x1, y2))
+      return true;
+    if (RecursiveTrace (newmap, current, x2, y2))
+      return true;
+    
+    if (RecursiveTrace (newmap, current, x2, y))
+      return true;
+    if (RecursiveTrace (newmap, current, x2, y1))
+      return true;
+    if (RecursiveTrace (newmap, current, x, y1))
+      return true;
+
+    if (RecursiveTrace (newmap, current, x1, y1))
+      return true;
+    if (RecursiveTrace (newmap, current, x1, y))
+      return true;
+    
+    
+    return true;
+  }
+  return false;
+}
+
+unsigned int InnerContours::RecursiveDist(const FGMatrix& image,
+					  int x, int y,
+					  dir d, unsigned int r)
+{
+  switch (d) {
+  case LEFT:
+    x -= r;
+    if (x < 0)
+      return 0;
+    break;
+  case UP:
+    y -= r;
+    if (y < 0)
+      return 0;
+    break;
+  case RIGHT:
+    x += r;
+    if (x >= image.w)
+      return 0;
+    break;
+  case DOWN:
+    y += r;
+    if (y >= image.h)
+      return 0;
+    break;
+  }
+  
+  return image(x,y) ? 1 : 0;
 }
