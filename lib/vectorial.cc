@@ -16,6 +16,8 @@
  * ABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
  * Public License for more details.
  * 
+ * Alternatively, commercial licensing options are available from the
+ * copyright holder ExactCODE GmbH Germany.
  */
 
 #include "vectorial.hh"
@@ -35,8 +37,6 @@
 #if WITHFREETYPE == 1
 #include "agg_font_freetype.h"
 #endif
-
-#include "platform/agg_platform_support.h"
 
 // ---
 
@@ -234,7 +234,7 @@ void Path::draw (Image& image, filling_rule_t fill)
 static const bool hinting = true;
 static const bool kerning = true;
 
-const char* font = "/usr/X11/share/fonts/TTF/DejaVuSans-Bold.ttf"
+static const char* font = "/usr/X11/share/fonts/TTF/DejaVuSansBold.ttf"
 //"/usr/X11/share/fonts/TTF/DejaVuSans.ttf"
 //"/home/rene/.fonts/pala.ttf"
 ;
@@ -252,7 +252,10 @@ void Path::drawText (Image& image, const char* text, double height)
   scanline sl;
   
   renderer_aa ren_solid (ren_base);
+  ren_solid.color (agg::rgba8 (255*r, 255*g, 255*b, 255*a));
+
   renderer_bin ren_bin (ren_base);
+  ren_bin.color (agg::rgba8 (255*r, 255*g, 255*b, 255*a));
   
   typedef agg::font_engine_freetype_int32 font_engine_type;
   typedef agg::font_cache_manager<font_engine_type> font_manager_type;
@@ -278,12 +281,9 @@ void Path::drawText (Image& image, const char* text, double height)
   
   m_contour.width (-weight * height * 0.05);
 
-  //double y0 = height() - m_height.value() - 10.0;
-  unsigned num_glyphs = 0;
   const char* p = text;
   
-  double x = path.last_x(), y = path.last_y();
-  
+  double x = path.last_x(), y = path.last_y();  
   while (*p)
     {
       const agg::glyph_cache* glyph = m_fman.glyph (*p);
@@ -293,22 +293,11 @@ void Path::drawText (Image& image, const char* text, double height)
 	    m_fman.add_kerning(&x, &y);
 	  }
 	  
-#if 0
-	  if (x >= width() - m_height.value())
-	    {
-	      x = 10.0;
-	      y0 -= m_height.value();
-	      if (y0 <= 120) break;
-	      y = y0;
-	    }
-#endif
-	  
 	  m_fman.init_embedded_adaptors (glyph, x, y);
 
 	  switch (glyph->data_type)
 	    {
 	    case agg::glyph_data_mono:
-	      ren_bin.color (agg::rgba8 (255*r, 255*g, 255*b, 255*a));
 	      agg::render_scanlines (m_fman.mono_adaptor(), 
 				     m_fman.mono_scanline(), 
 				     ren_bin);
@@ -322,17 +311,11 @@ void Path::drawText (Image& image, const char* text, double height)
 	      break;
 
 	    case agg::glyph_data_outline:
-	      ras.reset ();
-	      if (fabs (weight <= 0.01)) {
-		// Skip the contour converter for weight about zero.
+	      // Skip the contour converter for weight about zero.
+	      if (fabs (weight <= 0.01))
 		ras.add_path (m_curves);
-	      }
-	      else {
+	      else
 		ras.add_path (m_contour);
-	      }
-	      
-	      ren_solid.color (agg::rgba8 (255*r, 255*g, 255*b, 255*a));
-	      agg::render_scanlines (ras, sl, ren_solid);
 	      break;
 	      
 	    default: break;
@@ -341,23 +324,24 @@ void Path::drawText (Image& image, const char* text, double height)
 	  // increment pen position
 	  x += glyph->advance_x;
 	  y += glyph->advance_y;
-	  ++num_glyphs;
 	}
       ++p;
     }
   
-  path.move_to (x, y);
+  agg::render_scanlines (ras, sl, ren_solid);
+  
+  path.move_to (x, y); // save last point for further drawing
 }
 
 void Path::drawTextOnPath (Image& image, const char* text, double height)
 {
   renderer_exact_image ren_base (image);
   
-  renderer_aa ren (ren_base);
+  renderer_aa ren_solid (ren_base);
+  ren_solid.color (agg::rgba8 (255*r, 255*g, 255*b, 255*a));
+
   rasterizer_scanline ras;
   scanline sl;
-  
-  //
   
   agg::conv_curve<agg::path_storage> smooth (path);
   agg::trans_single_path tcurve;
@@ -391,7 +375,6 @@ void Path::drawTextOnPath (Image& image, const char* text, double height)
   conv_font_trans_type ftrans (fsegm, tcurve);
   fsegm.approximation_scale (3.0);
   fcurves.approximation_scale (2.0);
-  //
   
   m_feng.hinting (hinting);
   m_feng.height (height);
@@ -400,12 +383,11 @@ void Path::drawTextOnPath (Image& image, const char* text, double height)
   
   m_contour.width (-weight * height * 0.05);
   
-  //double y0 = height() - m_height.value() - 10.0;
-  unsigned num_glyphs = 0;
   const char* p = text;
   
-  double x = 0, y = 3;
+  ras.reset ();
   
+  double x = 0, y = 3;  
   while (*p)
     {
       const agg::glyph_cache* glyph = m_fman.glyph (*p);
@@ -415,35 +397,25 @@ void Path::drawTextOnPath (Image& image, const char* text, double height)
 	    m_fman.add_kerning(&x, &y);
 	  }
 	  
-#if 0
-	  if (x >= width() - m_height.value())
-	    {
-	      x = 10.0;
-	      y0 -= m_height.value();
-	      if (y0 <= 120) break;
-	      y = y0;
-	    }
-#endif
-	  
 	  m_fman.init_embedded_adaptors (glyph, x, y);
 	  
 	  if (glyph->data_type == agg::glyph_data_outline)
 	    {
-	      ras.reset ();
 	      ras.add_path (ftrans);
-	      ren.color (agg::rgba8(0, 0, 0));
-	      agg::render_scanlines(ras, sl, ren);
 	    }
+	  else
+	    std::cerr << "Warning: unexpected glyph type!" << std::endl;
 	  
 	  // increment pen position
 	  x += glyph->advance_x;
 	  y += glyph->advance_y;
-	  ++num_glyphs;
 	}
       ++p;
     }
   
-    path.move_to (x, y);
+    agg::render_scanlines(ras, sl, ren_solid);
+    
+    path.move_to (x, y); // save last point for further drawing
 }
 
 #endif
