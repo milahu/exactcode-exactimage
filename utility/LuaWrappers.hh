@@ -1,4 +1,21 @@
-// Copyright by Valentin Ziegler, 2008
+/*
+ * Copyright (C) 2008 Valentin Ziegler, ExactCODE GmbH
+ * Copyright (C) 2008 Rene Rebe, ExactCODE GmbH
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; version 2. A copy of the GNU General
+ * Public License can be found in the file LICENSE.
+ * 
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANT-
+ * ABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
+ * Public License for more details.
+ * 
+ * Alternatively, commercial licensing options are available from the
+ * copyright holder ExactCODE GmbH Germany.
+ */
+
 
 // The aim of this file is to create code for
 // FunctionWrapper_*_* and MethodWrapper_*_* classes
@@ -19,6 +36,7 @@
 // ai(X) is "X" if i<=N, ignored otherwise
 // aic(X) is ",X" if i<=N, ignored otherwise
 // comma is "," if i>=0
+// a0(X) is "X" if i==0
 
 #ifndef N
 #define N 7
@@ -38,6 +56,7 @@
 #define a6c(X) ,X
 #define a7(X) X
 #define a7c(X) ,X
+#define a0(X)
 #elif N > 6
 #undef N
 #undef name
@@ -103,8 +122,9 @@
 #define a1(X)
 #define a1c(X)
 #define name(X) X##0
+#undef a0
+#define a0(X) X
 #endif
-
 
 
 
@@ -136,6 +156,7 @@ public:
 			    a6c(Unpack<P6>::convert(L, 6))
 			    a7c(Unpack<P7>::convert(L, 7))
 			    ));
+    runAutoRelease();
     return 1;
   }
 
@@ -169,6 +190,7 @@ public:
       a6c(Unpack<P6>::convert(L, 6))
       a7c(Unpack<P7>::convert(L, 7))
       );
+    runAutoRelease();
     return 0;
   }
 
@@ -194,7 +216,7 @@ public:
   
   static int Wrapper  (lua_State* L)
   {
-    return F(L
+    int n=F(L
       a1c(Unpack<P1>::convert(L, 1))
       a2c(Unpack<P2>::convert(L, 2))
       a3c(Unpack<P3>::convert(L, 3))
@@ -203,6 +225,8 @@ public:
       a6c(Unpack<P6>::convert(L, 6))
       a7c(Unpack<P7>::convert(L, 7))
       );
+    runAutoRelease();
+    return n;
   }
 
   static const bool hasmeta=false;
@@ -239,6 +263,7 @@ public:
 				a6c(Unpack<P6>::convert(L, 7))
 				a7c(Unpack<P7>::convert(L, 8))
 				      ));
+    runAutoRelease();
     return 1;
   }
 
@@ -276,6 +301,7 @@ public:
 	      a6c(Unpack<P6>::convert(L, 7))
 	      a7c(Unpack<P7>::convert(L, 8))
 	      );
+    runAutoRelease();
     return 0;
   }
 
@@ -303,7 +329,7 @@ public:
   {
     int (DEFOBJ::*f)(lua_State* a1c(P1)a2c(P2)a3c(P3)a4c(P4)a5c(P5)a6c(P6)a7c(P7))=F;
     OBJ* obj=Unpack<OBJ*>::convert(L,1);
-    return (obj->*f)(L
+    int n=(obj->*f)(L
 	      a1c(Unpack<P1>::convert(L, 2))
 	      a2c(Unpack<P2>::convert(L, 3))
 	      a3c(Unpack<P3>::convert(L, 4))
@@ -312,6 +338,8 @@ public:
 	      a6c(Unpack<P6>::convert(L, 7))
 	      a7c(Unpack<P7>::convert(L, 8))
 	      );
+    runAutoRelease();
+    return n;
   }
 
   static const bool hasmeta=true;
@@ -344,12 +372,14 @@ public:
 	      a6c(Unpack<P6>::convert(L, 6))
 	      a7c(Unpack<P7>::convert(L, 7))
 	      ));
+    runAutoRelease();
     return 1;
   }
 
   static const bool hasmeta=true;
   static const bool noindex=true;
 };
+
 
 
 template <
@@ -361,12 +391,12 @@ template <
   a5c(typename P5)
   a6c(typename P6)
   a7c(typename P7),
-  RET panic>
-RET name(Call_1_)(lua_State* L, const char* fname
+  typename DEF
+  >
+RET name(Call_1_)(lua_State* L, LuaFunctionBase& f
 		  a1c(P1 p1)a2c(P2 p2)a3c(P3 p3)a4c(P4 p4)a5c(P5 p5)a6c(P6 p6)a7c(P7 p7))
   {
-    lua_getfield(L, LUA_GLOBALSINDEX, fname);
-    if (lua_isfunction (L, -1)) {
+    if (f.prepareStack (L)) {
       a1(Pack<P1>::convert(L, p1);)
       a2(Pack<P2>::convert(L, p2);)
       a3(Pack<P3>::convert(L, p3);)
@@ -375,15 +405,38 @@ RET name(Call_1_)(lua_State* L, const char* fname
       a6(Pack<P6>::convert(L, p6);)
       a7(Pack<P7>::convert(L, p7);)
 
-      lua_call(L, N, 1);
+      lua_call(L, N+f.addValues, 1);
       RET val=Unpack<RET>::convert(L,-1);
       lua_pop(L,1); // pop the returned value
+      f.cleanStack(L);
       return val;
     } else {
-      lua_pop(L,1); // pop the result of lua_getfield
-      return panic;
+      DEF def;
+      return def.ret;
     }
   }
+
+
+template <
+  typename RET
+  a1c(typename P1)
+  a2c(typename P2)
+  a3c(typename P3)
+  a4c(typename P4)
+  a5c(typename P5)
+  a6c(typename P6)
+  a7c(typename P7)
+  >
+RET name(Call_1_)(lua_State* L, LuaFunctionBase& f
+		  a1c(P1 p1)a2c(P2 p2)a3c(P3 p3)a4c(P4 p4)a5c(P5 p5)a6c(P6 p6)a7c(P7 p7))
+  {
+    return name(Call_1_)<RET a1c(P1) a2c(P2) a3c(P3) a4c(P4) a5c(P5) a6c(P6) a7c(P7), DefaultInitializer<RET> >(
+      L, f a1c(p1) a2c(p2) a3c(p3) a4c(p4) a5c(p5) a6c(p6) a7c(p7)
+    );
+  }
+
+
+
 
 a1(template <
    a1(typename P1)
@@ -393,11 +446,10 @@ a1(template <
    a5c(typename P5)
    a6c(typename P6)
    a7c(typename P7)>)
-void name(Call_0_)(lua_State* L, const char* fname
+  static void __attribute__((unused))  name(Call_0_)(lua_State* L, LuaFunctionBase& f
 		  a1c(P1 p1)a2c(P2 p2)a3c(P3 p3)a4c(P4 p4)a5c(P5 p5)a6c(P6 p6)a7c(P7 p7))
   {
-    lua_getfield(L, LUA_GLOBALSINDEX, fname);
-    if (lua_isfunction (L, -1)) {
+    if (f.prepareStack(L)) {
       a1(Pack<P1>::convert(L, p1);)
       a2(Pack<P2>::convert(L, p2);)
       a3(Pack<P3>::convert(L, p3);)
@@ -406,9 +458,8 @@ void name(Call_0_)(lua_State* L, const char* fname
       a6(Pack<P6>::convert(L, p6);)
       a7(Pack<P7>::convert(L, p7);)
 
-      lua_call(L, N, 0);
-    } else {
-      lua_pop(L,1); // pop the result of lua_getfield
+      lua_call(L, N+f.addValues, 0);
+      f.cleanStack(L);
     }
   }
 
@@ -420,6 +471,7 @@ void name(Call_0_)(lua_State* L, const char* fname
 #include "LuaWrappers.hh"
 #else
 #undef N
+#undef a0
 #undef a1
 #undef a1c
 #undef a2
