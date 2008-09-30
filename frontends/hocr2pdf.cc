@@ -1,7 +1,7 @@
 /*
  * The ExactImage library's hOCR to PDF
  * Copyright (C) 2008 René Rebe, ExactCODE GmbH Germany
- * Copyright (C) 2006 Archivista
+ * Copyright (C) 2008 Archivista
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -39,7 +39,8 @@ using namespace Utility;
 int res = 300;
 bool sloppy = false;
 PDFCodec* pdfContext = 0;
-
+std::ofstream* txtStream = 0;
+std::string txtString;
 
 std::string lowercaseStr(const std::string& _s)
 {
@@ -95,6 +96,9 @@ std::string htmlDecode(const std::string& _s)
   
   while ((i = s.find("&gt;")) != std::string::npos)
     s.replace(i, 4, ">");
+
+  while ((i = s.find("&quot;")) != std::string::npos)
+    s.replace(i, 6, "\"");
   
   // TODO: '&8212;' and more - when implemented, best locked on
   // each '&' and matched to the next ';'
@@ -184,10 +188,24 @@ struct Textline {
       yavg /= n;
     
     int height = (int)round(std::abs(y2 - y1) * 72. / res);
-    if (height < 8)
+    if (height < 8) // TODO: allow configuration?
       height = 8;
     
     //std::cerr << "drawing with height: " << height << std::endl;
+    
+    // remove trailing whitespace
+    for (span_iterator it = spans.end(); it != spans.begin(); --it)
+      {
+	span_iterator it2 = it; --it2;
+	for (int i = it2->text.size() - 1; i >= 0; --i) {
+	  if (isMyBlank(it2->text[i]))
+	    it2->text.erase(i);
+	  else
+	    goto whitespace_cleaned;
+	}
+      }
+  
+  whitespace_cleaned:
     
     for (span_iterator it = spans.begin(); it != spans.end(); ++it, ++n)
       {
@@ -234,7 +252,12 @@ struct Textline {
 	//std::cerr << "(" << text << ") ";
 	pdfContext->textTo(72. * bbox.x1 / res, 72. * yavg / res);
 	pdfContext->showText(font, text, height);
+	
+	if (txtStream)
+	  txtString += text;
       }
+    if (txtStream)
+      txtString += "\n";
     //std::cerr << std::endl;
   }
   
@@ -261,7 +284,8 @@ struct Textline {
     if (!spans.empty() && s.bbox.x1 < spans.back().bbox.x1)
       flush();
     
-    // unify inserted spans with same properties
+    // unify inserted spans with same properties, for now to
+    // not draw them at the same position, but one text operator
     if (!spans.empty() &&
 	(spans.back().bbox == s.bbox) &&
 	(spans.back().style == s.style))
@@ -313,6 +337,7 @@ void elementStart(const std::string& _name, const std::string& _attr = "")
 
 void elementText(const std::string& text)
 {
+  //std::cerr << "elementText: \"" << text << "\"" << std::endl;
   Span s;
   s.bbox = lastBBox;
   s.style = lastStyle;
@@ -380,6 +405,11 @@ int main(int argc, char* argv[])
 				 "sloppily place text, group words, do not draw single glyphs",
 				 0, 0, true, true);
   arglist.Add(&arg_sloppy_text);
+
+  Argument<std::string> arg_text("t", "text",
+				 "extract text, including trying to remove hyphens",
+				 0, 1, true, true);
+  arglist.Add(&arg_text);
   
   // parse the specified argument list - and maybe output the Usage
   if (!arglist.Read(argc, argv) || arg_help.Get() == true)
@@ -412,6 +442,10 @@ int main(int argc, char* argv[])
   }
   res = image.xres;
   sloppy = arg_sloppy_text.Get();
+  
+  if (arg_text.Size()) {
+    txtStream = new std::ofstream(arg_text.Get().c_str());
+  }
   
   std::ofstream s(arg_output.Get().c_str());
   pdfContext = new PDFCodec(&s);
@@ -516,5 +550,38 @@ int main(int argc, char* argv[])
     pdfContext->showImage(image, 0, 0, 72. * image.w / res, 72. * image.h / res);
   
   delete pdfContext;
+  if (txtStream) {
+    // for now hypenation compensator, later to be inserted to the
+    // generic code-flow to detect and write out soft-hypens on-the-go
+    
+    // regex: ([a-z])-\n([a-z]) -> \1\2
+    // + insert \n at next space of next line
+    for (std::string::iterator it = txtString.begin();
+	 it != txtString.end();)
+      {
+	if ((*it == '\n') && // lock on newlines
+	    (it != txtString.begin() && it[-1] == '-') && // hyphen in front
+	    (it != txtString.end() - 1 && islower(it[+1])) // and the next is lower case
+	    )
+	  {
+	    it = txtString.erase(it -1, it + 1); // erase "\n-"
+	    
+	    // so, newline removed, insert a break at the next word, same line
+	    for (; it != txtString.end() && *it != '\n'; ++it) {
+	      if (*it == ' ') {
+		*it = '\n';
+		++it;
+		break;
+	      }
+	    }
+	  }
+	else
+	  ++it;
+      }
+    
+    *txtStream << txtString;
+    txtStream->close();
+    delete txtStream;
+  }
   return 0;
 }
