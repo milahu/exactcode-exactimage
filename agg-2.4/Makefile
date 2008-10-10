@@ -10,6 +10,12 @@ CPPFLAGS += $(FREETYPEINCS)
 CPPFLAGS += -I agg-2.4/font_freetype
 endif
 
+ifeq "$(WITHWIN32)" "1"
+SRCS += agg_font_win32_tt.cpp
+CPPFLAGS += 
+CPPFLAGS += -I agg-2.4/font_win32_tt
+endif
+
 BINARY = libagg
 BINARY_EXT = $(X_LIBEXT)
 
