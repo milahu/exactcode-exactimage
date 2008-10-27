@@ -25,7 +25,7 @@
 
 /* CC="cc"
    CFLAGS="-I/usr/X11/include"
-   LIBS="-L/usr/X11/lib -L/usr/X11/lib64 -lX11" */
+   LIBS="-L/usr/X11/lib64 -L/usr/X11/lib -lX11" */
 
 #include <stdio.h>
 #include <X11/Xlib.h>
