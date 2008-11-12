@@ -57,6 +57,8 @@
 
 #include "api/api.cc"
 
+#include "C.h"
+
 #include <functional>
 
 using namespace Utility;
@@ -317,21 +319,21 @@ bool convert_convolve (const Argument<double>& arg)
 
 bool convert_dither_floyd_steinberg (const Argument<int>& arg)
 {
-  if (image.spp != 1 || image.bps != 8) {
-    std::cerr << "Can only dither GRAY data right now." << std::endl;
+  if (image.bps != 8) {
+    std::cerr << "Can only dither 8 bit data right now." << std::endl;
     return false;
   }
-  FloydSteinberg (image.getRawData(), image.w, image.h, arg.Get());
+  FloydSteinberg (image.getRawData(), image.w, image.h, arg.Get(), image.spp);
   return true;
 }
 
 bool convert_dither_riemersma (const Argument<int>& arg)
 {
-  if (image.spp != 1 || image.bps != 8) {
-    std::cerr << "Can only dither GRAY data right now." << std::endl;
+  if (image.bps != 8) {
+    std::cerr << "Can only dither 8 bit data right now." << std::endl;
     return false;
   }
-  Riemersma (image.getRawData(), image.w, image.h, arg.Get());
+  Riemersma (image.getRawData(), image.w, image.h, arg.Get(), image.spp);
   return true;
 }
 
@@ -419,43 +421,129 @@ bool convert_deinterlace (const Argument<bool>& arg)
   return true;
 }
 
-bool convert_background (const Argument<std::string>& arg)
+/*
+  #RGB                 (R,G,B are hex numbers, 4 bits each)
+  #RRGGBB              (8 bits each)
+  #RRRGGGBBB           (12 bits each)
+  #RRRRGGGGBBBB        (16 bits each)
+  
+  TODO:
+
+  #RGBA                (4 bits each)
+  #RRGGBBOO            (8 bits each)
+  #RRRGGGBBBOOO        (12 bits each)
+  #RRRRGGGGBBBBOOOO    (16 bits each)
+  
+  X11, SVG standard colors
+  name                 (identify -list color to see names)
+  
+  rgb(r,g,b)           0-255 for each of rgb
+  rgba(r,g,b,a)        0-255 for each of rgb and 0-1 for alpha
+  cmyk(c,m,y,k)        0-255 for each of cmyk
+  cmyka(c,m,y,k,a)     0-255 for each of cmyk and 0-1 for alpha
+  
+  hsl(0, 100%, 50%) }
+
+*/
+
+static struct {
+  const char* name;
+  const char* color;
+} named_colors[]  = {
+  // CSS2
+  { "white",   "#ffffff" },
+  { "yellow",  "#ffff00" },
+  { "orange",  "#ffA500" },
+  { "red",     "#ff0000" },
+  { "fuchsia", "#ff00ff" },
+  { "silver",  "#c0c0c0" },
+  { "gray",    "#808080" },
+  { "olive",   "#808000" },
+  { "purple",  "#800080" },
+  { "maroon",  "#800000" },
+  { "aqua",    "#00ffff" },
+  { "lime",    "#00ff00" },
+  { "teal",    "#008080" },
+  { "green",   "#008000" },
+  { "blue",    "#0000ff" },
+  { "navy",    "#000080" },
+  { "black",   "#000000" },
+  
+  // TODO: HTML, X11, SVG; ...
+};
+
+static bool parse_color (Image::iterator& it, const char* color)
 {
-  // parse
-  /*
-    name                 (identify -list color to see names)
-    #RGB                 (R,G,B are hex numbers, 4 bits each)
-    #RRGGBB              (8 bits each)
-    #RRRGGGBBB           (12 bits each)
-    #RRRRGGGGBBBB        (16 bits each)
-    #RGBA                (4 bits each)
-    #RRGGBBOO            (8 bits each)
-    #RRRGGGBBBOOO        (12 bits each)
-    #RRRRGGGGBBBBOOOO    (16 bits each)
-    rgb(r,g,b)           0-255 for each of rgb
-    rgba(r,g,b,a)        0-255 for each of rgb and 0-1 for alpha
-    cmyk(c,m,y,k)        0-255 for each of cmyk
-    cmyka(c,m,y,k,a)     0-255 for each of cmyk and 0-1 for alpha
-  */
+  unsigned int r, g, b;
+  int strl = strlen(color);
   
-  std::string a = arg.Get();
-  
-  // TODO: pretty C++ parser
-  if (a.size() && a[0] == '#')
+  if (strl == 4 && sscanf(color, "#%1x%1x%1x", &r, &g, &b) == 3)
     {
-      
+      double _r, _g, _b;
+      _r = 1. / 0xf * r;
+      _g = 1. / 0xf * g;
+      _b = 1. / 0xf * b;
+      it.setRGB(_r, _g, _b);
       return true;
     }
-  
-  std::cerr << "Error parsing color: '" << a << "'" << std::endl;
+  else if (strl == 7 && sscanf(color, "#%2x%2x%2x", &r, &g, &b) == 3)
+    {
+      double _r, _g, _b;
+      _r = 1. / 0xff * r;
+      _g = 1. / 0xff * g;
+      _b = 1. / 0xff * b;
+      it.setRGB(_r, _g, _b);
+      return true;
+    }
+  else if (strl == 10 && sscanf(color, "#%3x%3x%3x", &r, &g, &b) == 3)
+    {
+      double _r, _g, _b;
+      _r = 1. / 0xfff * r;
+      _g = 1. / 0xfff * g;
+      _b = 1. / 0xfff * b;
+      it.setRGB(_r, _g, _b);
+      return true;
+    }
+  else if (strl == 13 && sscanf(color, "#%4x%4x%4x", &r, &g, &b) == 3)
+    {
+      double _r, _g, _b;
+      _r = 1. / 0xffff * r;
+      _g = 1. / 0xffff * g;
+      _b = 1. / 0xffff * b;
+      it.setRGB(_r, _g, _b);
+      return true;
+    }
+  else for (unsigned i = 0; i < ARRAY_SIZE(named_colors); ++i)
+    {
+      if (strcmp(color, named_colors[i].name) == 0)
+	return parse_color(it, named_colors[i].color);
+    }
   return false;
+}
+
+bool convert_background (const Argument<std::string>& arg)
+{
+  if (!parse_color(background_color, arg.Get().c_str())) {
+    std::cerr << "Error parsing color: '" << arg.Get() << "'" << std::endl;
+    return false;
+  }
+  return true;
+}
+
+bool convert_foreground (const Argument<std::string>& arg)
+{
+  if (!parse_color(foreground_color, arg.Get().c_str())) {
+    std::cerr << "Error parsing color: '" << arg.Get() << "'" << std::endl;
+    return false;
+  }
+  return true;
 }
 
 bool convert_line (const Argument<std::string>& arg)
 {
-  unsigned int x1, y1, x2, y2, n;
+  unsigned int x1, y1, x2, y2;
   
-  if ((n = sscanf(arg.Get().c_str(), "%d,%d,%d,%d", &x1, &y1, &x2, &y2)) == 4)
+  if (sscanf(arg.Get().c_str(), "%d,%d,%d,%d", &x1, &y1, &x2, &y2) == 4)
     {
       Path path;
       path.moveTo (x1, y1);
@@ -472,13 +560,42 @@ bool convert_line (const Argument<std::string>& arg)
   return false;
 }
 
+#if WITHFREETYPE == 1
+
+bool convert_text (const Argument<std::string>& arg)
+{
+  unsigned int x1, y1;
+  double height;
+  char* text = 0;
+  
+  if (sscanf(arg.Get().c_str(), "%d,%d,%lf,%a[^\r]", &x1, &y1, &height, &text) == 4)
+    {
+      
+      Path path;
+      path.moveTo (x1, y1);
+      
+      double r = 0, g = 0, b = 0;
+      foreground_color.getRGB (r, g, b);
+      path.setFillColor (r, g, b);
+      path.drawText (image, text, height);
+      
+      free (text);
+      return true; 
+    }
+  
+  std::cerr << "Error parsing text: '" << arg.Get() << "'" << std::endl;
+  return false;
+}
+
+#endif
+
 int main (int argc, char* argv[])
 {
   ArgumentList arglist;
   background_color.type = Image::RGB8;
   background_color.setL (255);
   foreground_color.type = Image::RGB8;
-  foreground_color.setL (127);
+  foreground_color.setL (0);
   
   // setup the argument list
   Argument<bool> arg_help ("h", "help",
@@ -691,6 +808,12 @@ int main (int argc, char* argv[])
 					0, 1, true, true);
   arg_background.Bind (convert_background);
   arglist.Add (&arg_background);
+  
+  Argument<std::string> arg_foreground ("", "foreground",
+					"foreground color used for operations",
+					0, 1, true, true);
+  arg_foreground.Bind (convert_foreground);
+  arglist.Add (&arg_foreground);
  
   Argument<std::string> arg_line ("", "line",
                                   "draw a line: x1, y1, x2, y2",
@@ -698,6 +821,14 @@ int main (int argc, char* argv[])
   arg_line.Bind (convert_line);
   arglist.Add (&arg_line);
 
+#if WITHFREETYPE == 1
+  Argument<std::string> arg_text ("", "text",
+                                  "draw text: x1, y1, height, text",
+				  0, 1, true, true);
+  arg_text.Bind (convert_text);
+  arglist.Add (&arg_text);
+#endif
+  
   // parse the specified argument list - and maybe output the Usage
   if (!arglist.Read (argc, argv))
     return 1;
