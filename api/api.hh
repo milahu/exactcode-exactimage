@@ -1,6 +1,6 @@
 /*
  * The ExactImage stable external API for use with SWIG.
- * Copyright (C) 2006 - 2008 René Rebe, ExactCODE GmbH
+ * Copyright (C) 2006 - 2009 René Rebe, ExactCODE GmbH
  * Copyright (C) 2006 - 2008 Archivista GmbH
  * 
  * This program is free software; you can redistribute it and/or modify
@@ -40,12 +40,20 @@ class Image; // just forward, never ever care about the internal layout
 // instanciate new image class
 Image* newImage ();
 
+// instanciate new imgae class with specified sample cound, bit-depth
+// and width and height - if fill is 0 the image will be pre-filled
+// with RGBA(0,0,0,0), if fill is 1 the current background color will
+// be used.
+Image* newImageWithTypeAndSize (unsigned int samplesPerPixel, // e.g. 3
+				unsigned int bitsPerSample, // e.g. 8
+				unsigned int width, unsigned int height, int fill = 0);
+
 // destroy image instance
 void deleteImage (Image* image);
 
 // copy the image's pixel and meta data
 Image* copyImage (Image* image);
-Image* copyImageCropRotate (Image* image, unsigned int x, unsigned int y,
+Image* copyImageCropRotate (Image* image, int x, int y,
 			   unsigned int w, unsigned int h, double angle);
 
 // decode image from memory data of size n
@@ -136,8 +144,8 @@ bool imageAutoCropDeskew (Image* image, unsigned int top_overscan_lines);
 
 // color controls
 
-void setForegroundColor (double r, double g, double b);
-void setBackgroundColor (double r, double g, double b);
+void setForegroundColor (double r, double g, double b, double a = 1.0);
+void setBackgroundColor (double r, double g, double b, double a = 1.0);
 
 void imageNormalize (Image* image);
 
@@ -149,9 +157,29 @@ void imageHueSaturationLightness (Image* image, double hue, double saturation, d
 void setLineWidth (double width);
 void imageDrawLine (Image* image, double x, double y, double x2, double y2);
 void imageDrawRectangle (Image* image, double x, double y, double x2, double y2);
+
+class Path; // external path
+Path* newPath();
+void deletePath(Path* path);
+
+void pathClear(Path* path); // removes existing path elements
+
+void pathMoveTo(Path* path, double x, double y);
+void pathLineTo(Path* path, double x, double y);
+void pathCurveTo(Path* path, double x, double y, double x2, double y2);
+void pathQuadCurveTo(Path* path, double x, double y, double x2, double y2, double x3, double y3);
+void pathClose(Path* path);
+
+void pathStroke(Path* path, Image* image);
+void pathFill(Path* path, Image* image);
+
 #if WITHFREETYPE == 1
-void imageDrawText (Image* image, double x, double y, char* text, double height);
+void imageDrawText(Image* image, double x, double y, char* text,
+		   double height, const char* fontfile = NULL);
+void imageDrawTextOnPath(Image* image, Path* path, char* text,
+			 double height, const char* fontfile = NULL);
 #endif
+
 
 // advanced all-in-one algorithms
 void imageOptimize2BW (Image* image, int low = 0, int high = 255,

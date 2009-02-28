@@ -1,6 +1,6 @@
 /*
  * The ExactImage stable external API for use with SWIG.
- * Copyright (C) 2006 - 2008 René Rebe, ExactCODE GmbH
+ * Copyright (C) 2006 - 2009 René Rebe, ExactCODE GmbH
  * Copyright (C) 2006 - 2008 Archivista GmbH
  * 
  * This program is free software; you can redistribute it and/or modify
@@ -46,9 +46,52 @@
 
 #include "api.hh"
 
+
+// initializer
+
+static Image::iterator background_color;
+static Image::iterator foreground_color;
+
+struct it_color_init
+{
+  it_color_init (Image::iterator& it, double r, double g, double b, double a)
+  {
+     it.type = Image::RGB8A;
+     it.setRGBA(r, g, b, a);
+  }
+};
+static it_color_init bg_color_init (background_color, 0, 0, 0, 1);
+static it_color_init fg_color_init (foreground_color, 1, 1, 1, 1);
+
+
 Image* newImage ()
 {
   return new Image;
+}
+Image* newImageWithTypeAndSize (unsigned int samplesPerPixel, unsigned int bitsPerSample,
+				unsigned int width, unsigned int height, int fill)
+{
+  Image* image = newImage();
+  image->spp = samplesPerPixel;
+  image->bps = bitsPerSample;
+  image->resize(width, height);
+  
+  // make sure it's clean initially, also because we only allow painting
+  // OVER and thus not allowing to create transparency
+  if (fill == 0)
+    memset(image->getRawData(), 0, image->stride() * image->h);
+  else {
+    double r = 0, g = 0, b = 0, a = 0;
+    background_color.getRGBA(r, g, b, a);
+    
+    Image::iterator it = image->begin();
+    // optimization: only set FP based values once, copy the rest
+    it.setRGBA(r, g, b, a);
+    for (Image::iterator it_end = image->end(); it != it_end; ++it)
+      it.set(it);
+  }
+  
+  return image;
 }
 
 void deleteImage (Image* image)
@@ -175,22 +218,6 @@ void imageSetYres (Image* image, int yres)
 
 // image manipulation
 
-static Image::iterator background_color;
-static Image::iterator foreground_color;
-
-// initializer
-
-struct it_color_init
-{
-  it_color_init (Image::iterator& it, double r, double g, double b)
-  {
-     it.type = Image::RGB8;
-     it.setRGB (r, g, b);
-  }
-};
-static it_color_init bg_color_init (background_color, 0, 0, 0);
-static it_color_init fg_color_init (foreground_color, 1, 1, 1);
-
 bool imageConvertColorspace (Image* image, const char* target_colorspace, int threshold)
 {
   return colorspace_by_name (*image, target_colorspace, threshold);
@@ -211,7 +238,7 @@ void imageRotate (Image* image, double angle)
   rotate (*image, angle, background_color);
 }
 
-Image* copyImageCropRotate (Image* image, unsigned int x, unsigned int y,
+Image* copyImageCropRotate (Image* image, int x, int y,
 			   unsigned int w, unsigned int h, double angle)
 {
   return copy_crop_rotate (*image, x, y, w, h, angle, background_color);
@@ -264,14 +291,14 @@ bool imageAutoCropDeskew (Image* image, unsigned int top_overscan_lines)
 
 // color controls
 
-void setForegroundColor (double r, double g, double b)
+void setForegroundColor (double r, double g, double b, double a)
 {
-  foreground_color.setRGB (r, g, b);
+  foreground_color.setRGBA(r, g, b, a);
 }
 
-void setBackgroundColor (double r, double g, double b)
+void setBackgroundColor (double r, double g, double b, double a)
 {
-  background_color.setRGB (r, g, b);
+  background_color.setRGBA(r, g, b, a);
 }
 
 // vector elements
@@ -292,6 +319,13 @@ void setLineWidth (double width)
   style.width = width;
 }
 
+void color_to_path (Path& p)
+{
+  double r = 0, g = 0, b = 0, a = 0;
+  foreground_color.getRGBA (r, g, b, a);
+  p.setFillColor (r, g, b, a);
+}
+
 void imageDrawLine (Image* image, double x, double y, double x2, double y2)
 {
   Path path;
@@ -300,10 +334,8 @@ void imageDrawLine (Image* image, double x, double y, double x2, double y2)
 
   path.setLineWidth (style.width);
   path.setLineDash (0, style.dash);
-  double r = 0, g = 0, b = 0;
-  foreground_color.getRGB (r, g, b);
-  path.setFillColor (r, g, b);
   
+  color_to_path(path);
   path.draw (*image);
 }
 
@@ -315,24 +347,80 @@ void imageDrawRectangle (Image* image, double x, double y, double x2, double y2)
   path.setLineDash (0, style.dash);
   path.setLineJoin (agg::miter_join);
   
-  double r = 0, g = 0, b = 0;
-  background_color.getRGB (r, g, b);
-  path.setFillColor (r, g, b);
-  
+  color_to_path(path);
   path.draw (*image);
 }
 
 #if WITHFREETYPE == 1
-void imageDrawText (Image* image, double x, double y, char* text, double height)
+void imageDrawText (Image* image, double x, double y, char* text,
+                    double height, const char* fontfile)
 {
   Path path;
-  double r = 0, g = 0, b = 0;
-  foreground_color.getRGB (r, g, b);
-  path.setFillColor (r, g, b);
+  
+  color_to_path(path);
   path.moveTo (x, y);
-  path.drawText (*image, text, height);
+  path.drawText (*image, text, height, fontfile);
+}
+
+void imageDrawTextOnPath (Image* image, Path* path, char* text,
+			  double height, const char* fontfile)
+{
+  color_to_path(*path);
+  path->drawTextOnPath (*image, text, height, fontfile);
 }
 #endif
+
+Path* newPath()
+{
+  return new Path;
+}
+void deletePath(Path* path)
+{
+  delete path;
+}
+
+void pathClear(Path* path)
+{
+  path->clear();
+}
+
+void pathMoveTo(Path* path, double x, double y)
+{
+  path->moveTo(x, y);
+}
+
+void pathLineTo(Path* path, double x, double y)
+{
+  path->addLineTo(x, y);
+}
+
+void pathCurveTo(Path* path, double x, double y, double x2, double y2)
+{
+  path->addCurveTo(x, y, x2, y2);
+}
+
+void pathQuadCurveTo(Path* path, double x, double y, double x2, double y2, double x3, double y3)
+{
+  path->addCurveTo(x, y, x2, y2, x3, y3);
+}
+
+void pathClose(Path* path)
+{
+  path->close();
+}
+
+void pathStroke(Path* path, Image* image)
+{
+  color_to_path(*path);
+  path->setLineWidth (style.width);
+  path->draw(*image, Path::fill_none);
+}
+
+void pathFill(Path* path, Image* image)
+{
+  color_to_path(*path);
+  path->draw(*image, Path::fill_non_zero);
+}
 
 void imageOptimize2BW (Image* image, int low, int high,
 		       int threshold,

@@ -1,6 +1,6 @@
 /*
  * Agg vector rasterization interface
- * Copyright (C) 2007 - 2008 Rene Rebe, ExactCODE GmbH
+ * Copyright (C) 2007 - 2009 Rene Rebe, ExactCODE GmbH
  * Copyright (C) 2007 Susanne Klaus, ExactCODE GmbH
  *
  * based on GSMP/plugins-gtk/GUI-gtk/Pixmap.cc:
@@ -99,23 +99,7 @@ void Path::addCurveTo (double c1x, double c1y, double c2x, double c2y,
 {
   path.curve4 (c1x, c1y, c2x, c2y, x, y);
 }
-/*
-void Path::addText (char* text, double height)
-{
-  agg::gsv_text t;
-  t.flip (true);
-  t.size (height);
-  t.text (text);
-  t.start_point (x, y);
-  
-  agg::conv_stroke<agg::gsv_text> stroke (t);
-  stroke.width (1.0);
-  ras.add_path (stroke);
-  
-  ren.color (agg::rgba8(r, g, b, a));
-  agg::render_scanlines (ras, sl, ren);
-}
-*/
+
 void Path::end ()
 {
   // do not close the path, we have ::close() for that purpose
@@ -252,19 +236,28 @@ static const char* fonts[] = {
 // fix if changed or exported to the outside.
 static const double weight = 0;
 
-static bool load_font(font_engine_type& m_feng)
+static bool load_font(font_engine_type& m_feng, const char* fontfile)
 {
-  for (unsigned int i = 0; i < ARRAY_SIZE(fonts); ++i)
-    {
-      if (m_feng.load_font (fonts[i], 0, gren))
-        return true;
-
-      std::cerr << "failed to load ttf font: " << fonts[i] << std::endl;
-    }
+  if (fontfile) {
+    if (m_feng.load_font (fontfile, 0, gren))
+      return true;
+    
+    std::cerr << "failed to load ttf font: " << fontfile << std::endl;
+    return false;
+  }
+  else {
+    for (unsigned int i = 0; i < ARRAY_SIZE(fonts); ++i)
+      {
+	if (m_feng.load_font (fonts[i], 0, gren))
+	  return true;
+	
+	std::cerr << "failed to load ttf font: " << fonts[i] << std::endl;
+      }
+  }
   return false;
 }
 
-void Path::drawText (Image& image, const char* text, double height)
+void Path::drawText (Image& image, const char* text, double height, const char* fontfile)
 {
   renderer_exact_image ren_base (image);
   
@@ -284,7 +277,7 @@ void Path::drawText (Image& image, const char* text, double height)
   agg::conv_curve<font_manager_type::path_adaptor_type> m_curves (m_fman.path_adaptor());
   agg::conv_contour<agg::conv_curve<font_manager_type::path_adaptor_type> > m_contour (m_curves);
  
-  if (!load_font(m_feng))
+  if (!load_font(m_feng, fontfile))
     return;
   
   m_feng.hinting (hinting);
@@ -360,7 +353,7 @@ void Path::drawText (Image& image, const char* text, double height)
   path.move_to(x, y); // save last point for further drawing
 }
 
-void Path::drawTextOnPath (Image& image, const char* text, double height)
+void Path::drawTextOnPath (Image& image, const char* text, double height, const char* fontfile)
 {
   renderer_exact_image ren_base (image);
   
@@ -382,7 +375,7 @@ void Path::drawTextOnPath (Image& image, const char* text, double height)
   agg::conv_curve<font_manager_type::path_adaptor_type> m_curves (m_fman.path_adaptor());
   agg::conv_contour<agg::conv_curve<font_manager_type::path_adaptor_type> > m_contour (m_curves);
   
-  if (!load_font(m_feng))
+  if (!load_font(m_feng, fontfile))
       return;
   
   // Transform pipeline
@@ -404,7 +397,7 @@ void Path::drawTextOnPath (Image& image, const char* text, double height)
   
   ras.reset ();
   
-  double x = 0, y = 3; // TODO: 3? 
+  double x = 0, y = 0;
   
   std::vector<uint32_t> utf8 = DecodeUtf8(text, strlen(text));
   for (unsigned int i = 0, n = 0; i < utf8.size(); ++i)
