@@ -1,6 +1,6 @@
 /*
  * The ExactImage library's convert compatible command line frontend.
- * Copyright (C) 2005 - 2008 René Rebe, ExactCODE GmbH
+ * Copyright (C) 2005 - 2009 René Rebe, ExactCODE GmbH
  * Copyright (C) 2005, 2008 Archivista GmbH
  * 
  * This program is free software; you can redistribute it and/or modify
@@ -13,6 +13,8 @@
  * ABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
  * Public License for more details.
  * 
+ * Alternatively, commercial licensing options are available from the
+ * copyright holder ExactCODE GmbH Germany.
  */
 
 #include <math.h>
@@ -38,6 +40,7 @@
 #include "scale.hh"
 #include "crop.hh"
 #include "rotate.hh"
+#include "canvas.hh"
 #include "deskew.hh"
 
 #include "Matrix.hh"
@@ -80,6 +83,12 @@ Argument<std::string> arg_decompression ("", "decompress",
 					 "depending on the input format, allowing to read partial data",
 					 0, 1, true, true);
 
+#if WITHFREETYPE == 1
+Argument<std::string> arg_font ("", "font",
+				"draw text using specified font file",
+				0, 1, true, true);
+#endif
+
 bool convert_input (const Argument<std::string>& arg)
 {
   image.setRawData (0);
@@ -92,6 +101,23 @@ bool convert_input (const Argument<std::string>& arg)
     std::cerr << "Error reading input file." << std::endl;
     return false;
   }
+  return true;
+}
+
+bool convert_append (const Argument<std::string>& arg)
+{
+  Image i;
+  
+  std::string decompression = "";
+  if (arg_decompression.Size())
+    decompression = arg_decompression.Get();
+
+  if (!ImageCodec::Read(arg.Get(), i, decompression)) {
+    std::cerr << "Error reading append file." << std::endl;
+    return false;
+  }
+  
+  append(image, i);
   return true;
 }
 
@@ -205,6 +231,13 @@ bool convert_scale (const Argument<double>& arg)
 {
   double f = arg.Get();
   scale (image, f, f);
+  return true;
+}
+
+bool convert_thumbnail_scale (const Argument<double>& arg)
+{
+  double f = arg.Get();
+  thumbnail_scale (image, f, f);
   return true;
 }
 
@@ -363,8 +396,7 @@ bool convert_resolution (const Argument<std::string>& arg)
     {
       if (n < 2)
 	yres = xres;
-      image.xres = xres;
-      image.yres = yres;
+      image.setResolution(xres, yres);
       return true;
     }
   std::cerr << "Resolution '" << arg.Get() << "' could not be parsed." << std::endl;
@@ -577,7 +609,8 @@ bool convert_text (const Argument<std::string>& arg)
       double r = 0, g = 0, b = 0;
       foreground_color.getRGB (r, g, b);
       path.setFillColor (r, g, b);
-      path.drawText (image, text, height);
+      path.drawText (image, text, height,
+		     arg_font.Size() ? arg_font.Get().c_str() : NULL);
       
       free (text);
       return true; 
@@ -615,6 +648,14 @@ int main (int argc, char* argv[])
 				    0, 1, true, true);
   arg_output.Bind (convert_output);
   arglist.Add (&arg_output);
+
+  Argument<std::string> arg_append ("a", "append",
+				   "append file or '-' for stdin, optionally prefixed with format:"
+				   "\n\t\te.g: jpg:- or raw:rgb8-dump",
+                                   0, 1, true, true);
+  arg_append.Bind (convert_append);
+  arglist.Add (&arg_append);
+
   
   // global
   arglist.Add (&arg_quality);
@@ -718,7 +759,13 @@ int main (int argc, char* argv[])
   arg_box_scale.Bind (convert_box_scale);
   arglist.Add (&arg_box_scale);
 
-  Argument<double> arg_rotate ("", "rotate",
+  Argument<double> arg_thumbnail_scale ("", "thumbnail",
+					"quick and dirty down-scale for a thumbnail",
+					0.0, 0, 1, true, true);
+  arg_thumbnail_scale.Bind (convert_thumbnail_scale);
+  arglist.Add (&arg_thumbnail_scale);
+
+   Argument<double> arg_rotate ("", "rotate",
 			       "rotation angle",
 			       0, 1, true, true);
   arg_rotate.Bind (convert_rotate);
@@ -827,6 +874,7 @@ int main (int argc, char* argv[])
 				  0, 1, true, true);
   arg_text.Bind (convert_text);
   arglist.Add (&arg_text);
+  arglist.Add (&arg_font);
 #endif
   
   // parse the specified argument list - and maybe output the Usage
@@ -837,7 +885,7 @@ int main (int argc, char* argv[])
   if (argc == 1 || arg_help.Get() == true)
     {
       std::cerr << "ExactImage converter, version " VERSION << std::endl
-		<< "Copyright (C) 2005 - 2008 René Rebe, ExactCODE" << std::endl
+		<< "Copyright (C) 2005 - 2009 René Rebe, ExactCODE" << std::endl
 		<< "Copyright (C) 2005, 2008 Archivista" << std::endl
 		<< "Usage:" << std::endl;
       

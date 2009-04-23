@@ -1,5 +1,5 @@
 
-# Initalizatin
+# Initalization
 #
 prefixes="prefix exec-prefix"
 dirs="bin sbin libexec data sysconf sharedstate localstatedir \
@@ -413,7 +413,7 @@ pkgcheck () {
 
   if [ $mode = lib -o $mode = header ]; then
 	local prg="$1"; shift
-	local arg="$1"; shift
+	local args="$*"; shift $#
   elif [ $mode = shell ]; then
 	local script="$1"; shift
   fi
@@ -470,13 +470,15 @@ pkgcheck () {
 		;;
 	lib)
 		echo "int main () { return 0; }" > conftest.c
-		if $prg $arg conftest.c -o conftest.o 2> /dev/null ; then
+		if $prg $args conftest.c -o conftest.o 2> /dev/null ; then
 		  found=1
 		  libs="$arg" # TODO: is this perfect?
 		fi
 		;;
 	header)
-		echo -e "#include <$arg>\nint main () { return 0; }" > conftest.c
+		echo "" > conftest.c
+		for h in $args; do echo "#include <$h>" >> conftest.c ; done
+		echo "int main () { return 0; }" >> conftest.c
 		if $prg conftest.c -o conftest.o 2> /dev/null ; then
 		  found=1
 		fi

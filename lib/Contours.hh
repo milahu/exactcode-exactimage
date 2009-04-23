@@ -1,6 +1,6 @@
 /*
  * Copyright (C) 2007 Valentin Ziegler, ExactCODE GmbH Germany.
- *               2008 Rene Rebe, ExactCODE GmbH Germany.
+ *               2008 - 2009 Rene Rebe, ExactCODE GmbH Germany.
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -16,6 +16,9 @@
  * copyright holder ExactCODE GmbH Germany.
  */
 
+#ifndef CONTOURS_HH
+#define CONTOURS_HH
+
 #include "FG-Matrix.hh"
 #include <vector>
 
@@ -25,17 +28,21 @@ class Contours
 public:
   typedef std::vector < std::pair<unsigned int, unsigned int> > Contour;
   typedef DataMatrix<int> VisitMap;
+  typedef std::vector<Contour*>::iterator iterator;
 
   Contours(const FGMatrix& image);
   Contours() {} // empty constructor for generic usage
-
+  
+  void clear ();
+  void scan (const FGMatrix& image);
+  
   ~Contours();
 
   std::vector <Contour*> contours;
 };
 
 
-// "mindpoint of scanlines" inner storke /tracer/"
+// "midpoint of scanlines" inner storke /tracer/"
 class MidContours : public Contours
 {
 public:
@@ -56,3 +63,5 @@ class InnerContours : public Contours
 public:
   InnerContours(const FGMatrix& image);
 };
+
+#endif // CONTOURS_HH

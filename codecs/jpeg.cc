@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2006 - 2008 René Rebe
+ * Copyright (C) 2006 - 2009 René Rebe
  *           (C) 2006, 2007 Archivista GmbH, CH-8042 Zuerich
  * 
  * This program is free software; you can redistribute it and/or modify
@@ -82,14 +82,14 @@ my_error_exit (j_common_ptr cinfo)
 void jpeg_compress_set_density (jpeg_compress_struct* dstinfo, const Image& image)
 {
   dstinfo->JFIF_minor_version = 2; // emit JFIF 1.02 extension markers ...
-  if (image.xres == 0 || image.yres == 0) {
+  if (image.resolutionX() == 0 || image.resolutionY() == 0) {
     dstinfo->density_unit = 0; /* unknown */
     dstinfo->X_density = dstinfo->Y_density = 0;
   }
   else {
     dstinfo->density_unit = 1; /* 1 for dots/inch */
-    dstinfo->X_density = image.xres;
-    dstinfo->Y_density = image.yres;
+    dstinfo->X_density = image.resolutionX();
+    dstinfo->Y_density = image.resolutionY();
   }
 }
 
@@ -286,12 +286,12 @@ bool JPEGCodec::readImage (std::istream* stream, Image& image, const std::string
   
   if (0) { // TODO: differentiate JFIF vs. Exif?
     // quick magic check
-      char buf [10];
-      stream->read (buf, sizeof (buf));
-      stream->seekg (0);
-      
-      if (buf[6] != 'J' || buf[7] != 'F' || buf[8] != 'I' || buf[9] != 'F')
-	return false;
+    char buf [10];
+    stream->read (buf, sizeof (buf));
+    stream->seekg (0);
+    
+    if (buf[6] != 'J' || buf[7] != 'F' || buf[8] != 'I' || buf[9] != 'F')
+      return false;
   }
   
   if (!readMeta (stream, image))
@@ -301,13 +301,13 @@ bool JPEGCodec::readImage (std::istream* stream, Image& image, const std::string
   image.setRawData (0);
   
   // freestanding instance
-  JPEGCodec* codec = new JPEGCodec (&image);
+  JPEGCodec* codec = new JPEGCodec(&image);
+  image.setCodec(codec);
   
   // private copy for deferred decoding
+  //private_copy.str().resize(stream->tellg());
   stream->seekg (0);
   *stream >> codec->private_copy.rdbuf();
-  
-  image.setCodec (codec);
   
   return true;
 }
@@ -318,12 +318,18 @@ bool JPEGCodec::writeImage (std::ostream* stream, Image& image, int quality,
   std::string c (compress);
   std::transform (c.begin(), c.end(), c.begin(), tolower);
 
-  // if the instance is freestanding it can only be called by the mux if the cache is valid
+  // if the instance is freestanding it can only be called by the mux
+  // if the cache is valid
   if (_image && c != "recompress") {
-    // since potentially meta data might have changed we have to re-create
-    // the stream here
-    doTransform (JXFORM_NONE, image, stream);
-    std::cerr << "Wrote DCT coefficients" << std::endl;
+    // if meta information was modified re-encode the stream
+    if (image.isMetaModified()) {
+      std::cerr << "Re-encoding DCT coefficients (due meta changes)." << std::endl;
+      doTransform (JXFORM_NONE, image, stream);
+    } else {
+      std::cerr << "Writing unmodified DCT buffer." << std::endl;
+      *stream << private_copy.str();
+    }
+    
     return true;
   }
   
@@ -478,23 +484,21 @@ bool JPEGCodec::writeImage (std::ostream* stream, Image& image, int quality,
 
 bool JPEGCodec::flipX (Image& image)
 {
-  doTransform (JXFORM_FLIP_H, image);
-  return true;
+  return doTransform (JXFORM_FLIP_H, image);
 }
 
 bool JPEGCodec::flipY (Image& image)
 {
-  doTransform (JXFORM_FLIP_V, image);
-  return true;
+  return doTransform (JXFORM_FLIP_V, image);
 }
 
 bool JPEGCodec::rotate (Image& image, double angle)
 {
   // so roate if the first fraction is zero
   switch ((int)(angle * 10)) {
-  case 900:  doTransform (JXFORM_ROT_90, image); return true;
-  case 1800: doTransform (JXFORM_ROT_180, image); return true;
-  case 2700: doTransform (JXFORM_ROT_270, image); return true;
+  case 900:  return doTransform (JXFORM_ROT_90, image);
+  case 1800: return doTransform (JXFORM_ROT_180, image);
+  case 2700: return doTransform (JXFORM_ROT_270, image);
   default:
     ; // no acceleration, fall thru
   }
@@ -522,8 +526,7 @@ bool JPEGCodec::crop (Image& image, unsigned int x, unsigned int y, unsigned int
 
 bool JPEGCodec::toGray (Image& image)
 { 
-  doTransform (JXFORM_NONE, image, 0 /* stream */, true /* to gray */);
-  return true;
+  return doTransform (JXFORM_NONE, image, 0 /* stream */, true /* to gray */);
 }
 
 bool JPEGCodec::scale (Image& image, double xscale, double yscale)
@@ -608,28 +611,23 @@ bool JPEGCodec::readMeta (std::istream* stream, Image& image)
   image.bps = 8;
   
   /* These three values are not used by the JPEG code, merely copied */
-  /* into the JFIF APP0 marker.  density_unit can be 0 for unknown, */
-  /* 1 for dots/inch, or 2 for dots/cm.  Note that the pixel aspect */
-  /* ratio is defined by X_density/Y_density even when density_unit=0. */
-  switch (cinfo->density_unit)           /* JFIF code for pixel size units */
+  /* into the JFIF APP0 marker. JFIF code for pixel size units. */
+  switch (cinfo->density_unit)
     {
-    case 1:
-      image.xres = cinfo->X_density;
-      image.yres = cinfo->Y_density;
+    case 1: /* dots/inch */
+      image.setResolution(cinfo->X_density, cinfo->Y_density);
       break;
-    case 2:
-      image.xres = cinfo->X_density * 254 / 100;
-      image.yres = cinfo->Y_density * 254 / 100;
+    case 2: /* dots/cm */
+      image.setResolution(cinfo->X_density * 254 / 100,
+			  cinfo->Y_density * 254 / 100);
       break;
-    default:
-      image.xres = image.yres = 0;
+    default: /* 0 for unknown, ratio may still be defined */
+      image.setResolution(0, 0);
     }
-  
-  /* Step 8: Release JPEG decompression object */
   
   /* This is an important step since it will release a good deal of memory. */
   jpeg_finish_decompress(cinfo);
-  jpeg_destroy_decompress (cinfo);
+  jpeg_destroy_decompress(cinfo);
   delete (cinfo);
 
   return true;
@@ -645,8 +643,6 @@ bool JPEGCodec::doTransform (JXFORM_CODE code, Image& image,
   jpeg_decompress_struct srcinfo;
   jpeg_compress_struct dstinfo;
   jpeg_error_mgr jsrcerr, jdsterr;
-  
-  std::stringstream stream;
   
   std::cerr << "Transforming DCT coefficients." << std::endl;
   
@@ -710,16 +706,10 @@ bool JPEGCodec::doTransform (JXFORM_CODE code, Image& image,
     dst_coef_arrays = src_coef_arrays;
   
   /* Specify data destination for compression */
+  std::stringstream stream;
+  if (!s)
+    stream.str().reserve(private_copy.str().size());
   cpp_stream_dest (&dstinfo, s ? s : &stream);
-  
-  // as we read back just the basics, some manual translations
-  switch (code) {
-  case JXFORM_ROT_90:
-  case JXFORM_ROT_270:
-    { int t = image.xres; image.xres = image.yres; image.yres = t;} break;
-  default:
-    ; // silence compiler
-  }
   
   jpeg_compress_set_density (&dstinfo, image);
   
@@ -739,16 +729,57 @@ bool JPEGCodec::doTransform (JXFORM_CODE code, Image& image,
   
   // if we are not just writing
   if (!s) {
-    private_copy.str (stream.str());
     // copy into the shadow buffer
+    private_copy.str (stream.str());
     
-    // Update meta, w/h,spp might have changed.
-    // We re-read the header because we do not want to re-hardcode the
-    // trimming required for some operations.
-    readMeta (&private_copy, image);
-
     // if the data is accessed again, it must be re-encoded
     image.setRawData(0);
+    image.setCodec(this);
+    
+    // Update meta: w, h, spp might have changed.
+    
+    // avoid the expensive readMeta for some cases
+    switch (code) {
+    case JXFORM_ROT_90:
+    case JXFORM_ROT_270:
+      if (image.w % 8 == 0 && image.h % 8 == 0) {
+	image.setResolution(image.resolutionX(), image.resolutionY());
+	image.setCodec(this);
+	{ int t = image.w; image.w = image.h; image.h = t; }
+	return true;
+      }
+      break;
+      
+    case JXFORM_ROT_180:
+    case JXFORM_FLIP_H:
+    case JXFORM_FLIP_V:
+      if (image.w % 8 == 0 && image.h % 8 == 0)
+	return true;
+      
+    default:
+      ; // silence compiler
+    }
+    
+    if (crop) {
+      if (x % 8 == 0 && y % 8 == 0 &&
+	  w % 8 == 0 && h % 8 == 0)
+	{
+	  image.w = w;
+	  image.h = h;
+	  return true;
+	}
+    }
+    
+    if (to_gray) {
+      image.spp = 1;
+      return true;
+    }
+    
+    // We re-read the header because we do not want to re-hardcode the
+    // trimming required for all the other corner cases.
+    // Tail call as micro optimization to already free tmp objects.
+    std::cerr << "Re-reading meta data." << std::endl;
+    readMeta (&private_copy, image);
     image.setCodec(this);
   }
   

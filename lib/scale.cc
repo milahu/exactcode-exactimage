@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2006 - 2008 René Rebe, ExactCODE GmbH Germany.
+ * Copyright (C) 2006 - 2009 René Rebe, ExactCODE GmbH Germany.
  *           (C) 2006, 2007 Archivista GmbH, CH-8042 Zuerich
  * 
  * This program is free software; you can redistribute it and/or modify
@@ -56,8 +56,8 @@ struct nearest_scale_template
     
     new_image.resize ((int)(scalex * (double) image.w),
 		      (int)(scaley * (double) image.h));
-    new_image.xres = (int) (scalex * image.xres);
-    new_image.yres = (int) (scaley * image.yres);
+    new_image.setResolution (scalex * image.resolutionX(),
+			     scaley * image.resolutionY());
     
     T dst (new_image);
     T src (image);
@@ -93,9 +93,9 @@ struct bilinear_scale_template
 
     new_image.resize ((int)(scalex * (double) image.w),
 		      (int)(scaley * (double) image.h));
-    new_image.xres = (int) (scalex * image.xres);
-    new_image.yres = (int) (scaley * image.yres);
-  
+    new_image.setResolution (scalex * image.resolutionX(),
+			     scaley * image.resolutionY());
+    
     T dst (new_image);
     T src (image);
     
@@ -141,8 +141,8 @@ struct box_scale_template
     
     new_image.resize ((int)(scalex * (double) image.w),
 		      (int)(scaley * (double) image.h));
-    new_image.xres = (int) (scalex * image.xres);
-    new_image.yres = (int) (scaley * image.yres);
+    new_image.setResolution (scalex * image.resolutionX(),
+			     scaley * image.resolutionY());
     
     T src (image);
     T dst (new_image);
@@ -151,10 +151,14 @@ struct box_scale_template
     typename T::accu boxes [new_image.w];
     int count [new_image.w];
     
+    // pre-compute box indexes
+    int bindex [image.w];
+    for (int sx = 0; sx < image.w; ++sx)
+      bindex[sx] = std::min ((int)(scalex * sx), new_image.w - 1);
+    
     int dy = 0;
     for (int sy = 0; dy < new_image.h && sy < image.h; ++dy)
       {
-	
 	// clear for accumulation
 	for (int x = 0; x < new_image.w; ++x) {
 	  boxes[x] = typename T::accu();
@@ -164,8 +168,8 @@ struct box_scale_template
 	for (; sy < image.h && scaley * sy < dy + 1; ++sy) {
 	  //      std::cout << "sy: " << sy << " from " << image.h << std::endl;
 	  for (int sx = 0; sx < image.w; ++sx) {
-	    const int dx = std::min ((int)(scalex*sx), new_image.w-1);
 	    //	std::cout << "sx: " << sx << " -> " << dx << std::endl;
+	    const int dx = bindex[sx];
 	    boxes[dx] += *src; ++src;
 	    ++count[dx];
 	  }
@@ -178,9 +182,6 @@ struct box_scale_template
 	  //       		<< ", count: " << count[dx] << std::endl;      
 	  boxes[dx] /= count[dx];
 	  dst.set (boxes[dx]);
-	  /* Test pattern:
-	     dst.setL (dx*dy);
-	     dst.set (dst); */
 	  ++dst;
 	}
       }
@@ -223,9 +224,9 @@ void bicubic_scale (Image& new_image, double scalex, double scaley)
   
   new_image.resize ((int)(scalex * (double) image.w),
 		    (int)(scaley * (double) image.h));
-  new_image.xres = (int) (scalex * image.xres);
-  new_image.yres = (int) (scaley * image.yres);
-
+  new_image.setResolution (scalex * image.resolutionX(),
+			   scaley * image.resolutionY());
+  
   Image::iterator dst = new_image.begin();
   Image::iterator src = image.begin();
 
@@ -283,8 +284,8 @@ struct ddt_scale_template
     
     new_image.resize((int)(scalex * (double) image.w),
 		     (int)(scaley * (double) image.h));
-    new_image.xres = (int)(scalex * image.xres);
-    new_image.yres = (int)(scaley * image.yres);
+    new_image.setResolution (scalex * image.resolutionX(),
+			     scaley * image.resolutionY());
     
     // first scan the source image and build a direction map
     char dir_map [image.h][image.w];
@@ -418,4 +419,98 @@ void ddt_scale (Image& image, double scalex, double scaley)
   if (scalex == 1.0 && scaley == 1.0)
     return;
   codegen<ddt_scale_template> (image, scalex, scaley);
+}
+
+void box_scale_grayX_to_gray8 (Image& new_image, double scalex, double scaley)
+{
+  if (scalex == 1.0 && scaley == 1.0)
+    return;
+  
+  Image image;
+  image.copyTransferOwnership (new_image);
+  
+  new_image.bps = 8; // always output 8bit gray
+  new_image.resize((int)(scalex * (double) image.w),
+		   (int)(scaley * (double) image.h));
+  new_image.setResolution (scalex * image.resolutionX(),
+			   scaley * image.resolutionY());
+  uint8_t* src = image.getRawData();
+  uint8_t* dst = new_image.getRawData();
+  
+  uint32_t boxes[new_image.w];
+  uint32_t count[new_image.w];
+  
+  // pre-compute box indexes
+  int bindex [image.w];
+  for (int sx = 0; sx < image.w; ++sx)
+    bindex[sx] = std::min ((int)(scalex * sx), new_image.w - 1);
+  
+  const int bps = image.bps;
+  const int vmax = 1 << bps;
+  uint8_t gray_lookup[vmax];
+  for (int i = 0; i < vmax; ++i) {
+    gray_lookup[i] = 0xff * i / (vmax - 1);
+    //std::cerr << i << " = " << (int)gray_lookup[i] << std::endl;
+  }
+  
+  const unsigned int bitshift = 8 - bps;
+  
+  int dy = 0;
+  for (int sy = 0; dy < new_image.h && sy < image.h; ++dy)
+    {
+      // clear for accumulation
+      memset (boxes, 0, sizeof (boxes));
+      memset (count, 0, sizeof (count));
+      
+      for (; sy < image.h && sy * scaley < dy + 1; ++sy)
+	{
+	  uint8_t z = 0;
+	  unsigned int bits = 0;
+	  
+	  for (int sx = 0; sx < image.w; ++sx)
+	    {
+	      if (bits == 0) {
+		z = *src++;
+		bits = 8;
+	      }
+	      
+	      const int dx = bindex[sx];
+	      boxes[dx] += gray_lookup[z >> bitshift];
+	      ++count[dx];
+	      
+	      z <<= bps;
+	      bits -= bps;
+	    }
+	}
+      
+      for (int dx = 0; dx < new_image.w; ++dx) {
+	*dst = (boxes[dx] / count[dx]);
+	++dst;
+      }
+    }
+}
+
+void thumbnail_scale (Image& image, double scalex, double scaley)
+{
+  // only optimize the regular thumbnail down-scaling
+  if (scalex > 1 || scaley > 1)
+    return scale(image, scalex, scaley);
+  
+  // thru the codec?
+  if (!image.isModified() && image.getCodec())
+    if (image.getCodec()->scale(image, scalex, scaley))
+      return;
+  
+  // quick sub byte scaling
+  if (image.bps <= 8 && image.spp == 1) {
+    box_scale_grayX_to_gray8(image, scalex, scaley);
+  }
+  else {
+    if (image.spp == 1 && image.bps > 8)
+      colorspace_by_name(image, "gray");
+    else if (image.spp > 3 || image.bps > 8)
+      colorspace_by_name(image, "rgb");
+    
+    box_scale(image, scalex, scaley);
+  }
 }
