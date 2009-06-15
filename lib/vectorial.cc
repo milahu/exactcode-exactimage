@@ -23,6 +23,7 @@
 #include "vectorial.hh"
 #include "C.h" // ARRAY_SIZE
 #include <iostream>
+#include <cmath>
 
 #include "agg.hh"
 #include "Image.hh"
@@ -36,6 +37,7 @@
 #include "agg_conv_smooth_poly1.h"
 #include "agg_path_storage.h"
 #include "agg_trans_single_path.h"
+#include "agg_bounding_rect.h"
 
 #if WITHFREETYPE == 1
 #include "agg_font_freetype.h"
@@ -232,11 +234,6 @@ static const char* fonts[] = {
  "/usr/X11/share/fonts/TTF/Vera.ttf",
 };
 
-// Attention! Right now the horizontal and on path
-// produce different strokes if non-zero. Review and
-// fix if changed or exported to the outside.
-static const double weight = 0;
-
 static bool load_font(font_engine_type& m_feng, const char* fontfile)
 {
   if (fontfile) {
@@ -258,7 +255,10 @@ static bool load_font(font_engine_type& m_feng, const char* fontfile)
   return false;
 }
 
-void Path::drawText (Image& image, const char* text, double height, const char* fontfile)
+void Path::drawText (Image& image, const char* text, double height,
+		     const char* fontfile, agg::trans_affine mtx,
+		     filling_rule_t fill,
+		     double* w, double* h, double* dx, double* dy)
 {
   if (!text) return;
   renderer_exact_image ren_base (image);
@@ -274,10 +274,20 @@ void Path::drawText (Image& image, const char* text, double height, const char* 
   
   font_engine_type m_feng;
   font_manager_type m_fman (m_feng);
+ 
+  mtx.translate(path.last_x(), path.last_y());
   
-  // Pipeline to process the vectors glyph paths (curves + contour)
-  agg::conv_curve<font_manager_type::path_adaptor_type> m_curves (m_fman.path_adaptor());
-  agg::conv_contour<agg::conv_curve<font_manager_type::path_adaptor_type> > m_contour (m_curves);
+  // Pipeline to process the vectors glyph paths
+  agg::conv_curve<font_manager_type::path_adaptor_type>
+    m_curves(m_fman.path_adaptor());
+  agg::conv_transform<agg::conv_curve<font_manager_type::path_adaptor_type> >
+    m_curves_mtx(m_curves, mtx);
+  
+  agg::conv_stroke<agg::conv_curve<font_manager_type::path_adaptor_type> >
+    m_stroke(m_curves);
+  m_stroke.width(line_width);
+  agg::conv_transform<agg::conv_stroke<agg::conv_curve<font_manager_type::path_adaptor_type> > >
+    m_stroke_mtx(m_stroke, mtx);
  
   if (!load_font(m_feng, fontfile))
     return;
@@ -286,11 +296,11 @@ void Path::drawText (Image& image, const char* text, double height, const char* 
   m_feng.height (height);
   m_feng.flip_y (true);
   
-  m_contour.width (-weight * height * 0.05);
   
-  double x = path.last_x(), y = path.last_y();  
+  agg::rect_d bbox(0, 0, -1, -1);
   
   std::vector<uint32_t> utf8 = DecodeUtf8(text, strlen(text));
+  double x = 0, y = 0;
   for (unsigned int i = 0, n = 0; i < utf8.size(); ++i)
     {
       switch (utf8[i]) {
@@ -299,6 +309,7 @@ void Path::drawText (Image& image, const char* text, double height, const char* 
 	x = path.last_x();
 	y += height * 1.2;
 	continue;
+	
       case '\t':
 	{
 	  const agg::glyph_cache* glyph = m_fman.glyph(' ');
@@ -315,33 +326,53 @@ void Path::drawText (Image& image, const char* text, double height, const char* 
 	{
 	  if (kerning)
 	    m_fman.add_kerning(&x, &y);
-	  
 	  m_fman.init_embedded_adaptors(glyph, x, y);
 
 	  switch (glyph->data_type)
 	    {
 	    case agg::glyph_data_mono:
-	      agg::render_scanlines (m_fman.mono_adaptor(), 
-				     m_fman.mono_scanline(), 
-				     ren_bin);
+	      if (!w && !h)
+		agg::render_scanlines (m_fman.mono_adaptor(), 
+				       m_fman.mono_scanline(), 
+				       ren_bin);
 	      break;
 
 	    case agg::glyph_data_gray8:
-	      ren_solid.color (agg::rgba (r, g, b, a));
-	      agg::render_scanlines (m_fman.gray8_adaptor(), 
-				     m_fman.gray8_scanline(), 
-				     ren_solid);
+	      if (!w && !h)
+		agg::render_scanlines (m_fman.gray8_adaptor(), 
+				       m_fman.gray8_scanline(), 
+				       ren_solid);
 	      break;
 
 	    case agg::glyph_data_outline:
-	      // Skip the contour converter for weight about zero.
-	      if (fabs (weight <= 0.01))
-		ras.add_path (m_curves);
-	      else
-		ras.add_path (m_contour);
+	      if (fill != fill_none) {
+		if (w && h) {
+		  agg::rect_d r;
+		  agg::bounding_rect_single(m_curves_mtx, 0,
+					    &r.x1, &r.y1, &r.x2, &r.y2);
+		  if (!bbox.is_valid())
+		    bbox = r;
+		  else
+		    bbox = agg::unite_rectangles(bbox, r);
+		} else
+		  ras.add_path (m_curves_mtx);
+	      }
+	      else {
+		if (w && h) {
+		  agg::rect_d r;
+		  agg::bounding_rect_single(m_stroke_mtx, 0,
+					    &r.x1, &r.y1, &r.x2, &r.y2);
+		  if (!bbox.is_valid())
+		    bbox = r;
+		  else
+		    bbox = agg::unite_rectangles(bbox, r);
+		} else
+		  ras.add_path (m_stroke_mtx);
+	      }
 	      break;
 	      
-	    default: break;
+	    default:
+	      break;
 	    }
 
 	  // increment pen position
@@ -350,13 +381,27 @@ void Path::drawText (Image& image, const char* text, double height, const char* 
 	}
     }
   
+  if (w || h) {
+    *w = bbox.x2 - bbox.x1 + 1;
+    *h = bbox.y2 - bbox.y1 + 1;
+    
+    *dx = *dy = 0;
+    mtx.transform(dx, dy);
+    *dx -= bbox.x1;
+    *dy -= bbox.y1;
+    
+    return;
+  }
+  
   agg::render_scanlines(ras, sl, ren_solid);
   image.setRawData(); // invalidate cache
-
+  
+  mtx.transform(&x, &y);
   path.move_to(x, y); // save last point for further drawing
 }
 
-void Path::drawTextOnPath (Image& image, const char* text, double height, const char* fontfile)
+void Path::drawTextOnPath (Image& image, const char* text, double height,
+			   const char* fontfile) // TODO: , filling_rule_t fill)
 {
   if (!text) return;
   renderer_exact_image ren_base (image);
@@ -375,9 +420,8 @@ void Path::drawTextOnPath (Image& image, const char* text, double height, const 
   font_engine_type m_feng;
   font_manager_type m_fman (m_feng);
   
-  // Pipeline to process the vectors glyph paths (curves + contour)
+  // Pipeline to process the vectors glyph paths
   agg::conv_curve<font_manager_type::path_adaptor_type> m_curves (m_fman.path_adaptor());
-  agg::conv_contour<agg::conv_curve<font_manager_type::path_adaptor_type> > m_contour (m_curves);
   
   if (!load_font(m_feng, fontfile))
       return;
@@ -396,8 +440,6 @@ void Path::drawTextOnPath (Image& image, const char* text, double height, const 
   m_feng.hinting (hinting);
   m_feng.height (height);
   m_feng.flip_y (true);
-  
-  m_contour.width (-weight * height * 0.05);
   
   ras.reset ();
   

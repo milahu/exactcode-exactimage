@@ -41,7 +41,6 @@
 #include "crop.hh"
 #include "rotate.hh"
 #include "canvas.hh"
-#include "deskew.hh"
 
 #include "Matrix.hh"
 
@@ -50,6 +49,8 @@
 
 #include "vectorial.hh"
 #include "GaussianBlur.hh"
+
+#include "agg_trans_affine.h"
 
 /* Let's reuse some parts of the official, stable API to avoid
  * duplicating code.
@@ -83,7 +84,17 @@ Argument<std::string> arg_decompression ("", "decompress",
 					 "depending on the input format, allowing to read partial data",
 					 0, 1, true, true);
 
+
+Argument<double> arg_stroke_width ("", "stroke-width",
+				   "the stroke with for vector primitives",
+				   0, 1, true, true);
+
 #if WITHFREETYPE == 1
+
+Argument<double> arg_text_rotation ("", "text-rotation",
+				    "draw text using specified rotation",
+				    0, 1, true, true);
+
 Argument<std::string> arg_font ("", "font",
 				"draw text using specified font file",
 				0, 1, true, true);
@@ -370,12 +381,6 @@ bool convert_dither_riemersma (const Argument<int>& arg)
   return true;
 }
 
-bool convert_deskew (const Argument<int>& arg)
-{
-  deskew (image, arg.Get());
-  return true;
-}
-
 bool convert_edge (const Argument<bool>& arg)
 {
   matrix_type matrix[] = { -1.0, 0.0,  1.0,
@@ -584,6 +589,8 @@ bool convert_line (const Argument<std::string>& arg)
       double r = 0, g = 0, b = 0;
       foreground_color.getRGB (r, g, b);
       path.setFillColor (r, g, b);
+      if (arg_stroke_width.Size())
+	path.setLineWidth(arg_stroke_width.Get());
       path.draw (image);
       return true; 
     }
@@ -596,28 +603,106 @@ bool convert_line (const Argument<std::string>& arg)
 
 bool convert_text (const Argument<std::string>& arg)
 {
-  unsigned int x1, y1;
+  int x = 0, y = 0;
   double height;
-  char* text = 0;
+  char* text = 0; char* gravity = 0;
   if (sscanf(arg.Get().c_str(), "%d,%d,%lf,%a[^\r]",
-	     &x1, &y1, &height, &text) == 4)
-    {
-      
-      Path path;
-      path.moveTo (x1, y1);
-      
-      double r = 0, g = 0, b = 0;
-      foreground_color.getRGB (r, g, b);
-      path.setFillColor (r, g, b);
-      path.drawText (image, text, height,
-		     arg_font.Size() ? arg_font.Get().c_str() : NULL);
-      
-      free (text);
-      return true; 
+	     &x, &y, &height, &text) != 4)
+    if (sscanf(arg.Get().c_str(), "%a[^,],%lf,%a[^\r]",
+	       &gravity, &height, &text) != 3) {
+      std::cerr << "Error parsing text: '" << arg.Get() << "'" << std::endl;
+      return false;
     }
   
-  std::cerr << "Error parsing text: '" << arg.Get() << "'" << std::endl;
-  return false;
+  Path path;
+  path.moveTo (0, 0);
+  double r = 0, g = 0, b = 0;
+  foreground_color.getRGB (r, g, b);
+  path.setFillColor (r, g, b);
+
+  agg::trans_affine mtx;
+  mtx.rotate(arg_text_rotation.Size() ? arg_text_rotation.Get() / 180 * M_PI : 0);
+  
+  if (arg_stroke_width.Size())
+    path.setLineWidth(arg_stroke_width.Get());
+  
+  if (gravity) {
+    std::string c(gravity);
+    std::transform (c.begin(), c.end(), c.begin(), tolower);
+    
+    enum align {A, B, C};
+    align x_align = A, y_align = A;
+    
+    if (c == "northwest") {
+      x_align = A; y_align = A;
+    }
+    else if (c == "north" || c == "top") {
+      x_align = B; y_align = A;
+    }
+    else if (c == "northeast") {
+      x_align = C; y_align = A;
+    }
+    else if (c == "west" || c == "left") {
+      x_align = A; y_align = B;
+    }
+    else if (c == "center") {
+      x_align = B; y_align = B;
+    }
+    else if (c == "east" || c == "right") {
+      x_align = C; y_align = B;
+    }
+    else if (c == "southwest") {
+      x_align = A; y_align = C;
+    }
+    else if (c == "south" || c == "bottom") {
+      x_align = B; y_align = C;
+    }
+    else if (c == "southeast") {
+      x_align = C; y_align = C;
+    }
+    else {
+      std::cerr << "Unknown gravity: " << gravity << std::endl;
+      return false;
+    }
+    
+    double w = 0, h = 0, dx = 0, dy = 0;
+    path.drawText(image, text, height,
+		  arg_font.Size() ? arg_font.Get().c_str() : NULL, mtx,
+		  arg_stroke_width.Size() ? Path::fill_none : Path::fill_non_zero,
+		  &w, &h, &dx, &dy);
+    
+    switch (x_align) {
+    case A: x = 0;
+      break;
+    case B: x = (image.w - w) / 2;
+      break;
+    case C: x = image.w - w;
+      break;
+    }
+    
+    switch (y_align) {
+    case A: y = 0;
+      break;
+    case B: y = (image.h - h) / 2;
+      break;
+    case C: y = image.h - h;
+      break;
+    }
+    
+    mtx.translate(dx + x, dy + y);
+    path.drawText(image, text, height,
+		  arg_font.Size() ? arg_font.Get().c_str() : NULL, mtx,
+		  arg_stroke_width.Size() ? Path::fill_none : Path::fill_non_zero);
+  }
+  else {
+    mtx.translate(x, y);
+    path.drawText(image, text, height,
+		  arg_font.Size() ? arg_font.Get().c_str() : NULL, mtx,
+		  arg_stroke_width.Size() ? Path::fill_none : Path::fill_non_zero);
+  }
+  
+  free(text); free(gravity);
+  return true; 
 }
 
 #endif
@@ -808,12 +893,6 @@ int main (int argc, char* argv[])
   arg_edge.Bind (convert_edge);
   arglist.Add (&arg_edge);
   
-  Argument<int> arg_deskew ("", "deskew",
-			     "deskew digitalized paper",
-			     0, 1, true, true);
-  arg_deskew.Bind (convert_deskew);
-  arglist.Add (&arg_deskew);
-
   Argument<std::string> arg_resolution ("", "resolution",
 					"set meta data resolution in dpi to x[xy] e.g. 200 or 200x400",
 					0, 1, true, true);
@@ -861,6 +940,8 @@ int main (int argc, char* argv[])
 					0, 1, true, true);
   arg_foreground.Bind (convert_foreground);
   arglist.Add (&arg_foreground);
+
+  arglist.Add (&arg_stroke_width);
  
   Argument<std::string> arg_line ("", "line",
                                   "draw a line: x1, y1, x2, y2",
@@ -875,6 +956,7 @@ int main (int argc, char* argv[])
   arg_text.Bind (convert_text);
   arglist.Add (&arg_text);
   arglist.Add (&arg_font);
+  arglist.Add (&arg_text_rotation);
 #endif
   
   // parse the specified argument list - and maybe output the Usage

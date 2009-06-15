@@ -149,7 +149,6 @@ void rot90 (Image& image, int angle)
   uint8_t* data = image.getRawData();
   uint8_t* rot_data = (uint8_t*) malloc(rot_stride * image.w);
   
-  // TODO: 16bps
   switch (image.spp * image.bps)
     {
     case 1:
@@ -214,11 +213,11 @@ void rot90 (Image& image, int angle)
 	for (int y = 0; y < image.h; ++y) {
 	  uint8_t* new_row =
 	    cw ?
-	    &rot_data[(image.h - 1 - y) * image.spp] :
-	    &rot_data[(image.w - 1) * rot_stride + (y * image.spp)];
+	    &rot_data[(image.h - 1 - y) * bps] :
+	    &rot_data[(image.w - 1) * rot_stride + (y * bps)];
 	  
 	  for (int x = 0; x < image.w; ++x) {
-	    for (int i = 0; i < image.spp; ++i)
+	    for (int i = 0; i < bps; ++i)
 	      *new_row++ = *data++;
 	    new_row += cw ? rot_stride - bps : -rot_stride - bps;
 	  }
@@ -334,6 +333,35 @@ void rotate (Image& image, double angle, const Image::iterator& background)
 
   codegen<rotate_template> (image, angle, background);
 }
+
+void exif_rotate(Image& image, unsigned exif_orientation)
+{
+  Image::iterator bgrd(image.begin()); // not used
+  
+  //std::cerr << exif_orientation << std::endl;
+  switch (exif_orientation) {
+  case 0: // undefined, but handled as NOP
+  case 1: // top, left side
+    break;
+  case 2: // top, rigth side
+    flipX(image); break;
+  case 3: // bottom, rigth side
+    rotate(image, 180, bgrd); break;
+  case 4: // bottom, left side
+    flipY(image); break;
+  case 5: // left side, top
+    rotate(image, -90, bgrd); break; // tested
+  case 6: // right side, top
+    rotate(image, 90, bgrd); break;
+  case 7: // right side, bottom
+    rotate(image, 90, bgrd); flipX(image); break;
+  case 8: // left side, bottom
+    rotate(image, -90, bgrd); break; // tested
+  default:
+    std::cerr << "unknown exif orientation: " << exif_orientation << std::endl;
+  }
+}
+
 
 template <typename T>
 struct copy_crop_rotate_template
