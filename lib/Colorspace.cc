@@ -378,7 +378,7 @@ void colorspace_grayX_to_gray8 (Image& image)
   const unsigned int bitshift = 8 - bps;
   for (int row = 0; row < image.h; ++row)
     {
-      uint8_t* input  = old_data + row * old_stride;
+      uint8_t* input = old_data + row * old_stride;
       uint8_t z = 0;
       unsigned int bits = 0;
       
@@ -423,7 +423,7 @@ void colorspace_grayX_to_rgb8 (Image& image)
   const unsigned int bitshift = 8 - bps;
   for (int row = 0; row < image.h; ++row)
     {
-      uint8_t* input  = old_data + row * old_stride;
+      uint8_t* input = old_data + row * old_stride;
       uint8_t z = 0;
       unsigned int bits = 0;
       
@@ -458,7 +458,7 @@ void colorspace_gray1_to_gray2 (Image& image)
     {
       uint8_t z = 0;
       uint8_t zz = 0;
-      uint8_t* input  = old_data + row * old_stride;
+      uint8_t* input = old_data + row * old_stride;
 
       int x;
       for (x = 0; x < image.w; ++x)
@@ -499,7 +499,7 @@ void colorspace_gray1_to_gray4 (Image& image)
       uint8_t z = 0;
       uint8_t zz = 0;
       
-      uint8_t* input  = old_data + row * old_stride;
+      uint8_t* input = old_data + row * old_stride;
       
       int x;
       for (x = 0; x < image.w; ++x)
@@ -635,32 +635,32 @@ void colorspace_de_palette (Image& image, int table_entries,
 
   // TODO: allow 16bit output if the palette contains that much dynamic
 
-  int bits_used = 0;
-  int x = 0;
+  const unsigned int bitshift = 8 - image.bps;
   while (dst < new_data + new_size)
-    {
-      uint8_t v = *src >> (8 - image.bps);
-      if (is_gray) {
-	*dst++ = rmap[v] >> 8;
-      } else {
-	*dst++ = rmap[v] >> 8;
-	*dst++ = gmap[v] >> 8;
-	*dst++ = bmap[v] >> 8;
-      }
-      
-      bits_used += image.bps;
-      ++x;
+  {
+    uint8_t z = 0;
+    unsigned int bits = 0;
 
-      if (bits_used == 8 || x == image.w) {
-	++src;
-	bits_used = 0;
-	if (x == image.w)
-	  x = 0;
+    for (int x = 0; x < image.w; ++x)
+    {
+      if (bits == 0) {
+        z = *src++;
+        bits = 8;
       }
-      else {
-	*src <<= image.bps;
+
+      if (is_gray) {
+	*dst++ = rmap[z >> bitshift] >> 8;
+      } else {
+	*dst++ = rmap[z >> bitshift] >> 8;
+	*dst++ = gmap[z >> bitshift] >> 8;
+	*dst++ = bmap[z >> bitshift] >> 8;
       }
+
+      z <<= image.bps;
+      bits -= image.bps;
     }
+  }
+
   image.bps = 8;
   if (is_gray)
     image.spp = 1;
@@ -675,13 +675,7 @@ bool colorspace_by_name (Image& image, const std::string& target_colorspace,
 {
   std::string space = target_colorspace;
   std::transform (space.begin(), space.end(), space.begin(), tolower);
-  
-  // thru the codec?
-  if (!image.isModified() && image.getCodec())
-    if (space == "gray" || space == "gray8")
-      if (image.getCodec()->toGray(image))
-	return true;
-  
+    
   int spp, bps;
   if (space == "bw" || space == "bilevel" || space == "gray1") {
     spp = 1; bps = 1;
@@ -705,6 +699,17 @@ bool colorspace_by_name (Image& image, const std::string& target_colorspace,
               << std::endl;
     return false;
   }
+
+  return colorspace_convert(image, spp, bps, threshold);
+}
+
+bool colorspace_convert(Image& image, int spp, int bps, uint8_t threshold)
+{
+  // thru the codec?
+  if (!image.isModified() && image.getCodec())
+    if (spp = 1 && bps >= 8)
+      if (image.getCodec()->toGray(image))
+	return true;
 
   // no image data, e.g. for loading raw images
   if (!image.getRawData()) {
