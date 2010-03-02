@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2008 René Rebe, ExactCODE GmbH Germany.
+ * Copyright (C) 2008 - 2010 René Rebe, ExactCODE GmbH Germany.
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -28,7 +28,7 @@ public:
   class accu
   {
   public:
-    typedef signed int vtype;
+    typedef int32_t vtype;
     vtype v1, v2, v3;
     
     accu () { v1 = v2 = v3 = 0; }
@@ -123,7 +123,6 @@ public:
     void setRGB (vtype r, vtype g, vtype b) {
       v1 = r; v2 = g; v3 = b;
     }
-    
   };
     
   rgb_iterator (Image& _image)
@@ -140,6 +139,11 @@ public:
     ptr += 3;
     return *this;
   }
+
+  rgb_iterator& operator-- () {
+    ptr -= 3;
+    return *this;
+  }
     
   accu operator* () {
     accu a;
@@ -154,8 +158,7 @@ public:
     ptr[1] = a.v2;
     ptr[2] = a.v3;
     return *this;
-  }
-    
+  }  
 };
 
 class rgba_iterator
@@ -169,7 +172,7 @@ public:
   class accu
   {
   public:
-    typedef signed int vtype;
+    typedef int32_t vtype;
     vtype v1, v2, v3, v4;
     
     accu () { v1 = v2 = v3 = v4 = 0; }
@@ -271,9 +274,8 @@ public:
     void setRGB (vtype r, vtype g, vtype b) {
       v1 = r; v2 = g; v3 = b; v3 = 0xff;
     }
-    
   };
-    
+  
   rgba_iterator (Image& _image)
     : ptr_begin(_image.getRawData()), image (_image), stride(_image.stride()) {
     ptr = ptr_begin;
@@ -288,7 +290,12 @@ public:
     ptr += 4;
     return *this;
   }
-    
+
+  rgba_iterator& operator-- () {
+    ptr -= 4;
+    return *this;
+  }
+  
   accu operator* () {
     accu a;
     a.v1 = ptr[0];
@@ -305,7 +312,6 @@ public:
     ptr[3] = a.v4;
     return *this;
   }
-    
 };
 
 class rgb16_iterator
@@ -320,7 +326,7 @@ public:
   class accu
   {
   public:
-    typedef signed int vtype;
+    typedef int64_t vtype;
     vtype v1, v2, v3;
     
     accu () { v1 = v2 = v3 = 0; }
@@ -412,9 +418,8 @@ public:
     }
     
     void setRGB (vtype r, vtype g, vtype b) {
-      v1 = r;  v2 = g;  v3 = b;
+      v1 = r; v2 = g; v3 = b;
     }
-
   };
   
   rgb16_iterator (Image& _image)
@@ -432,6 +437,11 @@ public:
     ptr += 3;
     return *this;
   }
+
+  rgb16_iterator& operator-- () {
+    ptr -= 3;
+    return *this;
+  }
     
   accu operator* () {
     accu a;
@@ -446,7 +456,7 @@ public:
     ptr[1] = a.v2;
     ptr[2] = a.v3;
     return *this;
-  }    
+  }
 };
 
 class gray_iterator
@@ -460,7 +470,7 @@ public:
   class accu
   {
   public:
-    typedef signed int vtype;
+    typedef int32_t vtype;
     vtype v1;
     
     accu () { v1 = 0; }
@@ -528,7 +538,7 @@ public:
     }
     
     void getRGB (vtype& r, vtype& g, vtype& b) {
-      r = g =  b = v1;
+      r = g = b = v1;
     }
     
     void getL (vtype& l) {
@@ -538,7 +548,6 @@ public:
     void setRGB (vtype& r, vtype& g, vtype& b) {
       v1 = (21 * r + 71 * g + 8 * b) / 100;
     }
-    
   };
     
   gray_iterator (Image& _image)
@@ -555,6 +564,11 @@ public:
     ptr += 1;
     return *this;
   }
+
+  gray_iterator& operator-- () {
+    ptr -= 1;
+    return *this;
+  }
     
   accu operator* () {
     accu a;
@@ -566,7 +580,6 @@ public:
     ptr[0] = a.v1;
     return *this;
   }
-    
 };
 
 class gray16_iterator
@@ -576,11 +589,11 @@ public:
   uint16_t* ptr_begin;
   const Image& image;
   const int stride;
-    
+  
   class accu
   {
   public:
-    typedef signed int vtype;
+    typedef int64_t vtype;
     vtype v1;
     
     accu () { v1 = 0; }
@@ -660,7 +673,7 @@ public:
     }
     
   };
-    
+     
   gray16_iterator (Image& _image)
     : ptr_begin((uint16_t*)_image.getRawData()), image (_image),
       stride(_image.stride()) {
@@ -676,6 +689,11 @@ public:
     ptr += 1;
     return *this;
   }
+
+  gray16_iterator& operator-- () {
+    ptr -= 1;
+    return *this;
+  }
     
   accu operator* () {
     accu a;
@@ -687,7 +705,6 @@ public:
     ptr[0] = a.v1;
     return *this;
   }
-    
 };
 
 template <unsigned int bitdepth>
@@ -729,17 +746,30 @@ public:
     }
     return *this;
   }
-    
+
+  // untested, TODO: test !!!
+  bit_iterator& operator-- () {
+    --_x;
+    bitpos += bitdepth;
+    if (bitpos < 0 || _x < 0) {
+      if (_x < 0)
+	_x = width;
+      --ptr;
+      bitpos = 7;
+    }
+    return *this;
+  }
+  
   accu operator* () {
     accu a;
     a.v1 = ((*ptr >> (bitpos - (bitdepth - 1))) & mask) * 0xff / mask;
     return a;
   }
-    
+  
   bit_iterator& set (const accu& a) {
     *ptr &= ~(mask << (bitpos - (bitdepth - 1)));
     *ptr |= (a.v1 >> (8 - bitdepth)) << (bitpos - (bitdepth - 1));
-      
+    
     return *this;
   }
 };
@@ -973,7 +1003,7 @@ template <template <typename T> class ALGO,
 	  class T1, class T2, class T3, class T4,
 	  class T5, class T6, class T7>
 void codegen (T1& a1, T2& a2, T3& a3, T4& a4,
-	      T5& a5, T6& a6, T7& a7)	   
+	      T5& a5, T6& a6, T7& a7)
 {
   if (a1.spp == 3) {
     if (a1.bps == 8) {
@@ -1013,10 +1043,96 @@ void codegen (T1& a1, T2& a2, T3& a3, T4& a4,
 // with return
 
 template <class T0, template <typename T> class ALGO,
+	  class T1, class T2>
+T0 codegen_return (T1& a1, T2& a2)
+{
+  if (a1.spp == 3) {
+    if (a1.bps == 8) {
+      ALGO <rgb_iterator> a;
+      return a (a1, a2);
+    } else {
+      ALGO <rgb16_iterator> a;
+      return a (a1, a2);
+    }
+  }
+  else if (a1.spp == 4 && a1.bps == 8) {
+    ALGO <rgba_iterator> a;
+    return a (a1, a2);
+  }
+  else if (a1.bps == 16) {
+    ALGO <gray16_iterator> a;
+    return a (a1, a2);
+  }
+  else if (a1.bps == 8) {
+    ALGO <gray_iterator> a;
+    return a (a1, a2);
+  }
+  else if (a1.bps == 4) {
+    ALGO <bit_iterator<4> > a;
+    return a (a1, a2);
+  }
+  else if (a1.bps == 2) {
+    ALGO <bit_iterator<2> > a;
+    return a (a1, a2);
+  }
+  else if (a1.bps == 1) {
+    ALGO <bit_iterator<1> > a;
+    return a (a1, a2);
+  }
+  
+  // warn unhandled
+  T0 t;
+  return t;
+}
+
+template <class T0, template <typename T> class ALGO,
+	  class T1, class T2, class T3>
+T0 codegen_return (T1& a1, T2& a2, T3& a3)
+{
+  if (a1.spp == 3) {
+    if (a1.bps == 8) {
+      ALGO <rgb_iterator> a;
+      return a (a1, a2, a3);
+    } else {
+      ALGO <rgb16_iterator> a;
+      return a (a1, a2, a3);
+    }
+  }
+  else if (a1.spp == 4 && a1.bps == 8) {
+    ALGO <rgba_iterator> a;
+    return a (a1, a2, a3);
+  }
+  else if (a1.bps == 16) {
+    ALGO <gray16_iterator> a;
+    return a (a1, a2, a3);
+  }
+  else if (a1.bps == 8) {
+    ALGO <gray_iterator> a;
+    return a (a1, a2, a3);
+  }
+  else if (a1.bps == 4) {
+    ALGO <bit_iterator<4> > a;
+    return a (a1, a2, a3);
+  }
+  else if (a1.bps == 2) {
+    ALGO <bit_iterator<2> > a;
+    return a (a1, a2, a3);
+  }
+  else if (a1.bps == 1) {
+    ALGO <bit_iterator<1> > a;
+    return a (a1, a2, a3);
+  }
+  
+  // warn unhandled
+  T0 t;
+  return t;
+}
+
+template <class T0, template <typename T> class ALGO,
 	  class T1, class T2, class T3, class T4,
 	  class T5, class T6, class T7>
 T0 codegen_return (T1& a1, T2& a2, T3& a3, T4& a4,
-		   T5& a5, T6& a6, T7& a7)	   
+		   T5& a5, T6& a6, T7& a7)
 {
   if (a1.spp == 3) {
     if (a1.bps == 8) {
@@ -1053,6 +1169,6 @@ T0 codegen_return (T1& a1, T2& a2, T3& a3, T4& a4,
   }
   
   // warn unhandled
-  T0 t(0);
+  T0 t;
   return t;
 }

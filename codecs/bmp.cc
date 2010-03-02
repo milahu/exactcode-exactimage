@@ -119,6 +119,10 @@ typedef struct                  /* This structure contains the x, y, and z */
   BMPCIEXYZ   iCIEBlue;
 } BMPCIEXYZTriple;
 
+#ifdef _MSC_VER
+#pragma pack(push, 1)
+#endif
+
 typedef struct
 {
   char	bType[2];       /* Signature "BM" */
@@ -129,7 +133,15 @@ typedef struct
   uint16_t	iReserved1;     /* Reserved, set as 0 */
   uint16_t	iReserved2;     /* Reserved, set as 0 */
   EndianessConverter<uint32_t,LittleEndianTraits> iOffBits; /* Offset of the image from file start in bytes */
-}  __attribute__((packed)) BMPFileHeader;
+}
+#ifdef __GNUC__
+__attribute__((packed))
+#endif
+BMPFileHeader;
+
+#ifdef _MSC_VER
+#pragma pack(pop)
+#endif
 
 /* File header size in bytes: */
 const int       BFH_SIZE = 14;
@@ -183,7 +195,11 @@ typedef struct
 			 * in 16^16 format. */
   EndianessConverter<int32_t,LittleEndianTraits> iGammaGreen;    /* Toned response curve for green. */
   EndianessConverter<int32_t,LittleEndianTraits> iGammaBlue;     /* Toned response curve for blue. */
-}  __attribute__((packed)) BMPInfoHeader;
+}
+#ifdef __GNUC__
+__attribute__((packed))
+#endif
+BMPInfoHeader;
 
 /*
  * Info header size in bytes:
@@ -253,7 +269,7 @@ bool BMPCodec::readImage (std::istream* stream, Image& image, const std::string&
   uint32_t row, stride;
   
   uint32_t clr_tbl_size = 0, n_clr_elems = 3;
-  uint8_t *clr_tbl = 0;
+  uint8_t* clr_tbl = 0;
   uint8_t* data = 0;
   
   stream->read ((char*)&file_hdr.bType, 2);
@@ -366,15 +382,14 @@ bool BMPCodec::readImage (std::istream* stream, Image& image, const std::string&
 	  1 << image.bps : info_hdr.iClrUsed;
       else
 	clr_tbl_size = 1 << image.bps;
-      clr_tbl = (uint8_t *)
-	malloc (n_clr_elems * clr_tbl_size);
+
+      //std::cerr << "n_clr_elems: " << n_clr_elems << ", clr_tbl_size: " << clr_tbl_size << std::endl;
+
+      clr_tbl = (uint8_t *) malloc (n_clr_elems * clr_tbl_size);
       if (!clr_tbl) {
 	std::cerr << "BMPCodec:: Can't allocate space for color table" << std::endl;
 	goto bad;
       }
-      
-      /*printf ("n_clr_elems: %d, clr_tbl_size: %d\n",
-	n_clr_elems, clr_tbl_size); */
       
       stream->seekg (BFH_SIZE + info_hdr.iSize);
       stream->read ((char*)clr_tbl, n_clr_elems * clr_tbl_size);
@@ -431,11 +446,12 @@ bool BMPCodec::readImage (std::istream* stream, Image& image, const std::string&
     {
       uint32_t file_stride = ((image.w * info_hdr.iBitCount + 7) / 8 + 3) / 4 * 4;
       
-      /*printf ("bitcount: %d, stride: %d, file stride: %d\n",
-	      info_hdr.iBitCount, stride, file_stride);
+      /*std::cerr << "bitcount: " << info_hdr.iBitCount << ", stride: " << stride
+                << ", file stride: " << file_stride << std::endl;
      
-      printf ("red mask: %x, green mask: %x, blue mask: %x\n",
-      info_hdr.iRedMask, info_hdr.iGreenMask, info_hdr.iBlueMask); */
+      std::cerr << std::hex << "red mask: " << info_hdr.iRedMask
+                << ", green mask: " << info_hdr.iGreenMask
+                << ", blue mask: " << info_hdr.iBlueMask << std::dec << std::endl; */
       
       data = (uint8_t*) malloc (stride*image.h);
       uint8_t* row_data = (uint8_t*) malloc (file_stride);
@@ -448,30 +464,25 @@ bool BMPCodec::readImage (std::istream* stream, Image& image, const std::string&
       const int g_shift = last_bit_set (info_hdr.iGreenMask) - 7;
       const int b_shift = last_bit_set (info_hdr.iBlueMask) - 7;
       
-      for (row = 0; row < (uint32_t)image.h; ++row) {
-	std::istream::pos_type offset;
-	
-	if (info_hdr.iHeight > 0)
-	  offset = file_hdr.iOffBits + (image.h - row - 1) * file_stride;
-	else
-	  offset = file_hdr.iOffBits + row * file_stride;
-	
+      for (row = 0; row < (uint32_t)image.h; ++row)
+      {
+	std::istream::pos_type offset = file_hdr.iOffBits + row * file_stride;
 	stream->seekg (offset);
-	/*
-	  if (stream->tellg () != offset) {
-	  fprintf(stderr, "scanline %lu: Seek error\n", (unsigned long) row);
-	  }
-	*/
+	
+	if (stream->tellg () != offset) {
+	  std::cerr << "scanline " << row << " Seek error: " << stream->tellg() << " vs " << offset << std::endl;
+	}
 	
 	if (stream->read ((char*)row_data, file_stride) < 0) {
 	  std::cerr << "scanline " << row << ": Read error\n";
 	}
 	
 	// convert to RGB
+	uint8_t* rgb_ptr = data + stride * (info_hdr.iHeight < 0 ? row : image.h - row - 1);
+
 	if (info_hdr.iCompression == BMPC_BITFIELDS)
 	  {
 	    uint8_t* bf_ptr = row_data;
-	    uint8_t* rgb_ptr = data + stride * row;
 	    
 	    for (int i = 0; i < image.w; ++i, rgb_ptr += 3)
 	      {
@@ -495,7 +506,7 @@ bool BMPCodec::readImage (std::istream* stream, Image& image, const std::string&
 	  }
 	else {
 	  rearrangePixels (row_data, image.w, info_hdr.iBitCount);
-	  memcpy (data+stride*row, row_data, stride);
+	  memcpy (rgb_ptr, row_data, stride);
 	}
       }
       free(row_data);
@@ -615,11 +626,11 @@ bool BMPCodec::readImage (std::istream* stream, Image& image, const std::string&
   // no color table anyway or RGB* ?
   if (clr_tbl && image.spp < 3)
     {
-      uint16_t* rmap = new uint16_t [1 << image.bps];
-      uint16_t* gmap = new uint16_t [1 << image.bps];
-      uint16_t* bmap = new uint16_t [1 << image.bps];
+      uint16_t* rmap = new uint16_t [clr_tbl_size];
+      uint16_t* gmap = new uint16_t [clr_tbl_size];
+      uint16_t* bmap = new uint16_t [clr_tbl_size];
       
-      for (int i = 0; i < (1 << image.bps); ++i) {
+      for (unsigned int i = 0; i < clr_tbl_size; ++i) {
 	// BMP maps have BGR order ...
 	rmap[i] = 0x101 * clr_tbl[i * n_clr_elems + 2];
 	gmap[i] = 0x101 * clr_tbl[i * n_clr_elems + 1];
@@ -628,9 +639,9 @@ bool BMPCodec::readImage (std::istream* stream, Image& image, const std::string&
       
       colorspace_de_palette (image, clr_tbl_size, rmap, gmap, bmap);
       
-      delete (rmap);
-      delete (gmap);
-      delete (bmap);
+      delete[] (rmap);
+      delete[] (gmap);
+      delete[] (bmap);
       
       free(clr_tbl);
       clr_tbl = NULL;
@@ -705,9 +716,12 @@ bool BMPCodec::writeImage (std::ostream* stream, Image& image, int quality,
   // write color table
   if (info_hdr.iClrUsed) {
     int n = info_hdr.iClrUsed;
-    
+#ifdef _MSC_VER
+    std::vector<uint8_t> _clrtbl(n_clr_elems*n);
+    uint8_t* clrtbl = &_clrtbl[0];
+#else
     uint8_t clrtbl [n_clr_elems*n];
-    
+#endif
     for (int i = 0; i < n; ++i) {
       clrtbl[n_clr_elems*i+0] = clrtbl[n_clr_elems*i+1] = clrtbl[n_clr_elems*i+2] = i * 0xff / (n - 1);
       
@@ -721,8 +735,12 @@ bool BMPCodec::writeImage (std::ostream* stream, Image& image, int quality,
   switch (info_hdr.iCompression) {
   case BMPC_RGB:
     {
+#ifdef _MSC_VER
+      std::vector<uint8_t> _payload(file_stride);
+      uint8_t* payload = &_payload[0];
+#else
       uint8_t payload [file_stride];
-      
+#endif
       for (int row = image.h-1; row >=0; --row)
 	{
 	  memcpy (payload, image.getRawData() + stride*row, stride);

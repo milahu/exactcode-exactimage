@@ -1,6 +1,6 @@
 /*
- * Colorspace conversions..
- * Copyright (C) 2006 - 2009 René Rebe, ExactCOD GmbH Germany
+ * Colorspace conversions.
+ * Copyright (C) 2006 - 2010 René Rebe, ExactCOD GmbH Germany
  * Copyright (C) 2007 Susanne Klaus, ExactCODE
  *
  * This program is free software; you can redistribute it and/or modify
@@ -185,7 +185,7 @@ void colorspace_gray8_threshold (Image& image, uint8_t threshold)
   image.setRawData();
 }
 
-void colorspace_gray8_denoise_neighbours (Image &image)
+void colorspace_gray8_denoise_neighbours (Image &image, bool gross)
 {
   // we need some pixels to compare, also avoids conditionals
   // below
@@ -207,24 +207,50 @@ void colorspace_gray8_denoise_neighbours (Image &image)
     // without the inner(area) compiler guidance the conditionals are
     // not optimized away well enough
     void operator() (const int x, const int y, uint8_t* it,
-		     const bool inner = false)
+		     const bool inner, const bool gross = false)
     {
-      unsigned int n = 0, sum = 0;
+      int n = 0, sum = 0;
       
+      // +
       if (inner || x > 0)
-	sum += *(it-1), ++n;
+	sum += it[-1], ++n;
       if (inner || y > 0)
-	sum += *(it-stride), ++n;
+	sum += it[-stride], ++n;
+      
       if (inner || x < image.w-1)
-	sum += *(it+1), ++n;
+	sum += it[1], ++n;
       if (inner || y < image.h-1)
-	sum += *(it+stride), ++n;
+	sum += it[stride], ++n;
+
+      // x
+      if (gross) {
+	if (y > 0) {
+	  if (inner || x > 0)
+	    sum += it[-1 -stride], ++n;
+	  if (inner || x < image.w-1)
+	    sum += it[1 -stride], ++n;
+	}
+	
+	if (y < image.h-1) {
+	  if (inner || x > 0)
+	    sum += it[-1 +stride], ++n;
+	  if (inner || x < image.w-1)
+	    sum += it[1 +stride], ++n;
+	}
+      }
       
       // if all direct neighbours are black or white, fill it
-      if (sum == 0)
-	*it = 0;
-      else if (sum == n * 0xff)
-	*it = 0xff;
+      if (gross) {
+        if (sum <= 1 * 0xff)
+	  *it = 0;
+        else if (sum >= (n - 1) * 0xff)
+	  *it = 0xff;
+      } else {
+        if (sum == 0)
+	  *it = 0;
+        else if (sum == n * 0xff)
+	  *it = 0xff;
+      }
     }
   } compare_and_set (image);
   
@@ -233,14 +259,14 @@ void colorspace_gray8_denoise_neighbours (Image &image)
       // optimize conditionals away for the inner area
       if (y > 0 && y < image.h-1)
 	{
-	  compare_and_set (1, y, it++);
+	  compare_and_set (0, y, it++, false, gross);
 	  for (int x = 1; x < image.w-1; ++x, ++it)
-	    compare_and_set (x, y, it, true);
-	  compare_and_set (image.w-1, y, it++);
+	    compare_and_set (x, y, it, true, gross);
+	  compare_and_set (image.w-1, y, it++, false, gross);
 	}
       else // quite some out of bounds conditions to check
 	for (int x = 0; x < image.w; ++x, ++it) 
-	  compare_and_set (x, y, it);
+	  compare_and_set (x, y, it, false, gross);
     }
     
   image.setRawData();
@@ -564,7 +590,7 @@ void colorspace_de_palette (Image& image, int table_entries,
 			    uint16_t* rmap, uint16_t* gmap, uint16_t* bmap)
 {
   // detect 1bps b/w tables
-  if (image.bps == 1) {
+  if (image.bps == 1 && table_entries >= 2) {
     if (rmap[0] == 0 &&
 	gmap[0] == 0 &&
 	bmap[0] == 0 &&
@@ -689,7 +715,7 @@ bool colorspace_by_name (Image& image, const std::string& target_colorspace,
     spp = 1; bps = 16;
   } else if (space == "rgb" || space == "rgb8") {
     spp = 3; bps = 8;
-  } else if (space == "rgba" || space == "rgb8a") {
+  } else if (space == "rgba" || space == "rgba8") {
     spp = 4; bps = 8;
   } else if (space == "rgb16") {
     spp = 3; bps = 16;
@@ -707,7 +733,7 @@ bool colorspace_convert(Image& image, int spp, int bps, uint8_t threshold)
 {
   // thru the codec?
   if (!image.isModified() && image.getCodec())
-    if (spp = 1 && bps >= 8)
+    if (spp == 1 && bps >= 8)
       if (image.getCodec()->toGray(image))
 	return true;
 
@@ -779,6 +805,7 @@ const char* colorspace_name (Image& image)
     case 8: return "gray8";
     case 16: return "gray16";
     case 24: return "rgb8";
+    case 32: return "rgba8";
     case 48: return "rgb16";
     default: return "";
     }
@@ -866,79 +893,73 @@ void brightness_contrast_gamma (Image& image, double brightness, double contrast
 
 template <typename T>
 struct hue_saturation_lightness_template {
-  void operator() (Image& image, double hue, double saturation, double lightness)
+  void operator() (Image& image, double _hue, double saturation, double lightness)
   {
     T it (image);
-    
-    hue = fmod (hue, 360);
-    if (hue < 0)
-      hue += 360;
-    
-    //saturation = std::max (std::min (saturation, 2.), -2.);
-    //lightness = std::max (std::min (lightness, 2.), -2.);
 
-    typename T::accu a;
-    typename T::accu::vtype _r, _g, _b;
-    double r, g, b, h, s, v;
-    
+    // optimized ONE2 in divisions imprecise shifts if not an FP type
+    const typename T::accu::vtype ONE = T::accu::one().v1,
+                                  ONE2 = ONE > 1 ? ONE + 1 : ONE;
+
+    // H in degree, S and L [-1, 1], latér scaled to the integer range
+    _hue = fmod (_hue, 360);
+    if (_hue < 0)
+      _hue += 360;
+    const typename T::accu::vtype
+      hue = ONE * _hue / 360;
+
     for (int i = 0; i < image.h * image.w; ++i)
       {
-	// H in degree, S, L [-1, 1]
-	a = *it;
-	
-	a.getRGB (_r, _g, _b);
-	r = _r, g = _g, b = _b;
-	r /= T::accu::one().v1;
-	g /= T::accu::one().v1;
-	b /= T::accu::one().v1;
-	
+	typename T::accu a = *it;	
+	typename T::accu::vtype r, g, b;
+	a.getRGB (r, g, b);
+
 	// RGB to HSV
+	typename T::accu::vtype h, s, v;
 	{
-	  const double min = std::min (std::min (r, g), b);
-	  const double max = std::max (std::max (r, g), b);
-	  const double delta = max - min;
-	  
+	  const typename T::accu::vtype min = std::min (std::min (r, g), b);
+	  const typename T::accu::vtype max = std::max (std::max (r, g), b);
+	  const typename T::accu::vtype delta = max - min;
 	  v = max;
+
 	  if (delta == 0) {
 	    h = 0;
 	    s = 0;
 	  }
 	  else {
-	    s = max == 0 ? 0 : 1. - min / max;
+	    s = max == 0 ? 0 : ONE - (ONE * min / max);
 	    
 	    if (max == r) // yellow - magenta
-	      h = 60. * (g - b) / delta + (g >= b ? 0 : 360);
+	      h = (60*ONE/360) * (g - b) / delta + (g >= b ? 0 : ONE);
 	    else if (max == g) // cyan - yellow
-	      h = 60. * (b - r) / delta + 120;
+	      h = (60*ONE/360) * (b - r) / delta + 120*ONE/360;
 	    else // magenta - cyan
-	      h = 60. * (r - g) / delta + 240;
+	      h = (60*ONE/360) * (r - g) / delta + 240*ONE/360;
 	  }
-	} // end
+	}
 	
+	// hue should only be positive, se we only need to check one overflow
 	h += hue;
-	if (h < 0)
-	  h += 360;
-	else if (h >= 360)
-	  h -= 360;
+	if (h >= ONE)
+	  h -= ONE;
 	
 	// TODO: this might not be accurate, double check, ...
 	s = s + s * saturation;
-	s = std::max (std::min (s, 1.), 0.);
+	s = std::max (std::min (s, ONE), (typename T::accu::vtype)0);
 	
 	v = v + v * lightness;
-	v = std::max (std::min (v, 1.), 0.);
+	v = std::max (std::min (v, ONE), (typename T::accu::vtype)0);
 	
-	
-	// HSV to RGB
+	// back from HSV to RGB
 	{
-	  h /= 60.;
-	  const int i = (int) (floor(h)) % 6;
+	  const int i = 6 * h / ONE2;
 	  
-	  const double f = h - i;
-	  const double p = v * (1 - s);
-	  const double q = v * (1 - f * s);
-	  const double t = v * (1 - (1. - f) * s);
-	  
+	  const typename T::accu::vtype f = 6 * h % ONE2;
+	  // only compute the ones "on-demand" as needed
+	  #define p (v * (ONE - s) / ONE2)
+	  #define q (v * (ONE - f * s / ONE2) / ONE2)
+	  #define t (v * (ONE - (ONE - f) * s / ONE2) / ONE2)
+
 	  switch (i) {
 	  case 0:
 	    r = v;
@@ -971,12 +992,12 @@ struct hue_saturation_lightness_template {
 	    b = q;
 	    break;
 	  }
-	
+#undef p
+#undef q
+#undef t
 	} // end
-	_r = (typename T::accu::vtype)(r * T::accu::one().v1);
-	_g = (typename T::accu::vtype)(g * T::accu::one().v1);
-	_b = (typename T::accu::vtype)(b * T::accu::one().v1);
-	a.setRGB (_r, _g, _b);
+
+	a.setRGB (r, g, b);
 	it.set(a);
 	++it;
       }

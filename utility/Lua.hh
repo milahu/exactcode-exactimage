@@ -1,6 +1,6 @@
 /*
  * Copyright (C) 2008 Valentin Ziegler, ExactCODE GmbH
- * Copyright (C) 2009 Rene Rebe, ExactCODE GmbH
+ * Copyright (C) 2009-2010 René Rebe, ExactCODE GmbH
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -370,6 +370,14 @@ namespace LuaWrapper {
       return valid();
     }
     
+    int size()
+    {
+      push();
+      int result = lua_objlen(my_L, -1);
+      lua_pop(my_L, 1);
+      return result;
+    }
+    
     bool exists(const char* key)
     {
       push();
@@ -613,7 +621,7 @@ namespace LuaWrapper {
     {
       if (lua_type(L, index) != LUA_TBOOLEAN)
 	return getDefault<bool, DEF>(L, index);
-      return (bool)lua_toboolean(L, index);
+      return lua_toboolean(L, index) == 0 ? false : true; 
     }
   };
 
