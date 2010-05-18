@@ -17,6 +17,8 @@
 
 #include "Image.hh"
 
+#include <algorithm>
+
 class rgb_iterator
 {
 public:
@@ -37,6 +39,13 @@ public:
       accu a;
       a.v1 = a.v2 = a.v3 = 0xff;
       return a;
+    }
+
+    accu& abs() {
+      v1 = std::abs(v1);
+      v2 = std::abs(v2);
+      v3 = std::abs(v3);
+      return *this;
     }
     
     void saturate () {
@@ -117,7 +126,7 @@ public:
     }
     
     void getL (vtype& l) {
-      l = v1;
+      l = (11 * v1 + 16 * v2 + 5 * v3) / 32;
     }
     
     void setRGB (vtype r, vtype g, vtype b) {
@@ -183,6 +192,14 @@ public:
       return a;
     }
     
+    accu& abs() {
+      v1 = std::abs(v1);
+      v2 = std::abs(v2);
+      v3 = std::abs(v3);
+      v4 = std::abs(v4);
+      return *this;
+    }
+
     void saturate () {
       v1 = std::min (std::max (v1, (vtype)0), (vtype)0xff);
       v2 = std::min (std::max (v2, (vtype)0), (vtype)0xff);
@@ -268,7 +285,7 @@ public:
     }
     
     void getL (vtype& l) {
-      l = v1;
+      l = (11 * v1 + 16 * v2 + 5 * v3) / 32;
     }
     
     void setRGB (vtype r, vtype g, vtype b) {
@@ -337,6 +354,13 @@ public:
       return a;
     }
     
+    accu& abs() {
+      v1 = std::abs(v1);
+      v2 = std::abs(v2);
+      v3 = std::abs(v3);
+      return *this;
+    }
+
     void saturate () {
       v1 = std::min (std::max (v1, (vtype)0), (vtype)0xffff);
       v2 = std::min (std::max (v2, (vtype)0), (vtype)0xffff);
@@ -414,7 +438,7 @@ public:
     }
     
     void getL (vtype& l) {
-      l = v1;
+      l = (11 * v1 + 16 * v2 + 5 * v3) / 32;
     }
     
     void setRGB (vtype r, vtype g, vtype b) {
@@ -481,6 +505,11 @@ public:
       return a;
     }
 
+    accu& abs() {
+      v1 = std::abs(v1);
+      return *this;
+    }
+
     void saturate () {
       v1 = std::min (std::max (v1, (vtype)0), (vtype)0xff);
     }
@@ -545,8 +574,8 @@ public:
       l = v1;
     }
     
-    void setRGB (vtype& r, vtype& g, vtype& b) {
-      v1 = (21 * r + 71 * g + 8 * b) / 100;
+    void setRGB (vtype r, vtype g, vtype b) {
+      v1 = (11 * r + 16 * g + 5 * b) / 32;
     }
   };
     
@@ -604,6 +633,11 @@ public:
       return a;
     }
     
+    accu& abs() {
+      v1 = std::abs(v1);
+      return *this;
+    }
+
     void saturate () {
       v1 = std::min (std::max (v1, (vtype)0), (vtype)0xffff);
     }
@@ -668,8 +702,8 @@ public:
       l = v1;
     }
     
-    void setRGB (vtype& r, vtype& g, vtype& b) {
-      v1 = (21 * r + 71 * g + 8 * b) / 100;
+    void setRGB (vtype r, vtype g, vtype b) {
+      v1 = (11 * r + 16 * g + 5 * b) / 32;
     }
     
   };
@@ -1041,6 +1075,49 @@ void codegen (T1& a1, T2& a2, T3& a3, T4& a4,
 }
 
 // with return
+
+template <class T0, template <typename T> class ALGO,
+	  class T1>
+T0 codegen_return (T1& a1)
+{
+  if (a1.spp == 3) {
+    if (a1.bps == 8) {
+      ALGO <rgb_iterator> a;
+      return a (a1);
+    } else {
+      ALGO <rgb16_iterator> a;
+      return a (a1);
+    }
+  }
+  else if (a1.spp == 4 && a1.bps == 8) {
+    ALGO <rgba_iterator> a;
+    return a (a1);
+  }
+  else if (a1.bps == 16) {
+    ALGO <gray16_iterator> a;
+    return a (a1);
+  }
+  else if (a1.bps == 8) {
+    ALGO <gray_iterator> a;
+    return a (a1);
+  }
+  else if (a1.bps == 4) {
+    ALGO <bit_iterator<4> > a;
+    return a (a1);
+  }
+  else if (a1.bps == 2) {
+    ALGO <bit_iterator<2> > a;
+    return a (a1);
+  }
+  else if (a1.bps == 1) {
+    ALGO <bit_iterator<1> > a;
+    return a (a1);
+  }
+  
+  // warn unhandled
+  T0 t;
+  return t;
+}
 
 template <class T0, template <typename T> class ALGO,
 	  class T1, class T2>
