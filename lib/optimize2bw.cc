@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2005 - 2009 René Rebe, ExactCODE GmbH
+ * Copyright (C) 2005 - 2010 René Rebe, ExactCODE GmbH
  *           (C) 2005 - 2007 Archivista GmbH, CH-8042 Zuerich
  * 
  * This program is free software; you can redistribute it and/or modify
@@ -160,6 +160,7 @@ void optimize2bw (Image& image, int low, int high, int threshold,
   }
 
   // Convolution Matrix (unsharp mask a-like)
+  if (radius > 0)
   {
     // compute kernel (convolution matrix to move over the iamge)
     // Utility::AutoTimer<Utility::Timer> timer ("convolution");
@@ -187,50 +188,4 @@ void optimize2bw (Image& image, int low, int high, int threshold,
     
     decomposable_sym_convolution_matrix (image, matrix, matrix_2, radius, radius, 2.0);
   }
-}
-
-void differential_optimize2bw (Image& image,
-			       int low, int high, int threshold,
-			       int sloppy_threshold,
-			       int radius, double standard_deviation)
-{
-  // do nothing if already at s/w, ...
-  if (image.spp == 1 && image.bps == 1)
-    return;
-  
-  colorspace_by_name (image, "gray8");
-  
-  Image src_image (image);
-  uint8_t* it = src_image.getRawData ();
-  uint8_t* dst = image.getRawData ();
-
-  for (int y = 0; y < image.h; ++y)
-    for (int x = 0; x < image.w; ++x, ++it, ++dst)
-      {
-	if (x > 0 && y > 0 &&
-	    x < image.w-1 && y < image.h-1)
-	  {
-	    const int ref = it[0];
-	    unsigned int sum =
-	      std::abs ( (int)it[-1] - ref ) +
-	      std::abs ( (int)it[+1] - ref ) +
-	      std::abs ( (int)it[-image.w] - ref ) +
-	      std::abs ( (int)it[+image.w] - ref ) +
-	      
-	      (
-	       std::abs ( (int)it[-1-image.w] - ref ) +
-	      std::abs ( (int)it[+1-image.w] - ref ) +
-	      std::abs ( (int)it[-1+image.w] - ref ) +
-	      std::abs ( (int)it[+1+image.w] - ref )
-	       ) / 2
-	      ;
-	    
-	    if (sum > 255)
-	      sum = 255;
-	    sum = 255-sum;
-	    
-	    dst[0] = sum > 127 ? 255 : 0;
-	  }
-      }
-  image.setRawData ();
 }

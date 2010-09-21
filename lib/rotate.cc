@@ -248,10 +248,11 @@ struct rotate_template
     const double cached_sin = sin (angle);
     const double cached_cos = cos (angle);
   
-    T it (image);
-    T orig_it (orig_image);
-  
+    #pragma omp parallel for schedule (dynamic, 16)
     for (int y = 0; y < image.h; ++y)
+    {
+      T it (image);
+      it.at(0, y);
       for (int x = 0; x < image.w; ++x)
 	{
 	  double ox =   (x - xcent) * cached_cos + (y - ycent) * cached_sin;
@@ -261,7 +262,6 @@ struct rotate_template
 	  oy += ycent;
 	  
 	  typename T::accu a;
-	  
 	  if (ox >= 0 && oy >= 0 &&
 	      ox < image.w && oy < image.h)
 	    {
@@ -273,7 +273,8 @@ struct rotate_template
 	      
 	      int xdist = (int) ((ox - oxx) * 256);
 	      int ydist = (int) ((oy - oyy) * 256);
-	      
+
+	      T orig_it (orig_image);
 	      a  = (*orig_it.at(oxx,  oyy))  * ((256 - xdist) * (256 - ydist));
 	      a += (*orig_it.at(oxx2, oyy))  * (xdist         * (256 - ydist));
 	      a += (*orig_it.at(oxx,  oyy2)) * ((256 - xdist) * ydist);
@@ -286,6 +287,7 @@ struct rotate_template
 	  it.set (a);
 	  ++it;
 	}
+    }
     image.setRawData ();
   }
 };
@@ -341,7 +343,7 @@ void exif_rotate(Image& image, unsigned exif_orientation)
   case 5: // left side, top
     rotate(image, -90, bgrd); break; // tested
   case 6: // right side, top
-    rotate(image, 90, bgrd); break;
+    rotate(image, 90, bgrd); break; // tested
   case 7: // right side, bottom
     rotate(image, 90, bgrd); flipX(image); break;
   case 8: // left side, bottom
@@ -371,20 +373,22 @@ struct copy_crop_rotate_template
     new_image->copyMeta (image);
     new_image->resize (w, h);
     
-    T it (*new_image);
-    T orig_it (image);
-    
     const double cached_sin = sin (angle);
     const double cached_cos = cos (angle);
-    
+
+    #pragma omp parallel for schedule (dynamic, 16)
     for (unsigned int y = 0; y < h; ++y)
+    {
+      T it (*new_image);
+      it.at(0, y);
       for (unsigned int x = 0; x < w; ++x)
 	{
 	  const double ox = ( (double)x * cached_cos + (double)y * cached_sin) + x_start;
 	  const double oy = (-(double)x * cached_sin + (double)y * cached_cos) + y_start;
-	  
+
+	  T orig_it (image);
 	  typename T::accu a;
-	  
+ 
 	  if (ox >= 0 && oy >= 0 &&
 	      ox < image.w && oy < image.h) {
 	    
@@ -409,6 +413,7 @@ struct copy_crop_rotate_template
 	  it.set (a);
 	  ++it;
 	}
+    }
     return new_image;
   }
 };
