@@ -177,97 +177,103 @@ bool DecodeZlib(std::ostream& stream,
 		const T& data, size_t length,
 		const int windowBits = 15)
 {
-  static const unsigned CHUNK = 16384;
+  static const unsigned CHUNK = 16 * 1024;
   
-  z_stream strm;
+  z_stream z;
   char out[CHUNK];
   
   /* allocate deflate state */
-  strm.zalloc = Z_NULL;
-  strm.zfree = Z_NULL;
-  strm.opaque = Z_NULL;
-  int ret = inflateInit2(&strm, windowBits);
+  z.zalloc = Z_NULL;
+  z.zfree = Z_NULL;
+  z.opaque = Z_NULL;
+  int ret = inflateInit2(&z, windowBits);
   if (ret != Z_OK)
     return false;
   
-  strm.next_in = (Bytef*)&data[0];
-  strm.avail_in = length;
+  z.next_in = (Bytef*)&data[0];
+  z.avail_in = length;
   
   /* decompress until end of file */
-  while (strm.avail_in) {
+  while (z.avail_in) {
     if (false)
-    std::cerr << " @ " << strm.next_in - (Bytef*)&data[0]
-	      << " avail in: " << strm.avail_in << std::endl;
+    std::cerr << " @ " << z.next_in - (Bytef*)&data[0]
+	      << " avail in: " << z.avail_in << std::endl;
       
     /* run inflate() on input until output buffer is full, finish
        decompression if all of source has been read in */
-    strm.next_out = (Bytef*) out;
-    strm.avail_out = CHUNK;
-    ret = inflate(&strm, Z_SYNC_FLUSH);
+    z.next_out = (Bytef*) out;
+    z.avail_out = CHUNK;
+    ret = inflate(&z, Z_SYNC_FLUSH);
     if (false)
     std::cerr << "  ret: " << ret
-	      << ", avail_out: " << strm.avail_out
-	      << ", next_in: " << (void*)strm.next_in
-	      << ", next_out: " << (void*)strm.next_out
+	      << ", avail_out: " << z.avail_out
+	      << ", next_in: " << (void*)z.next_in
+	      << ", next_out: " << (void*)z.next_out
 	      << std::endl;
     
-    unsigned have = CHUNK - strm.avail_out;
+    unsigned have = CHUNK - z.avail_out;
     stream.write(out, have);
     if (!stream) {
-      (void)inflateEnd(&strm);
+      (void)inflateEnd(&z);
       return false;
     }
     if (ret != Z_OK && ret != Z_STREAM_END) {
-      (void)inflateEnd(&strm);
+      (void)inflateEnd(&z);
       return false;
     }
   }
 
   /* clean up and return */
-  (void)deflateEnd(&strm);
+  (void)deflateEnd(&z);
   return true;  
 }
 
 inline bool EncodeZlib (std::ostream& stream, const char* data,
 			size_t length, int level = 9)
 {
-  static const unsigned CHUNK = 16384;
+  static const unsigned CHUNK = 16 * 1024;
   
-  z_stream strm;
+  z_stream z;
   char out[CHUNK];
   
   /* allocate deflate state */
-  strm.zalloc = Z_NULL;
-  strm.zfree = Z_NULL;
-  strm.opaque = Z_NULL;
-  int ret = deflateInit(&strm, level);
+  z.zalloc = Z_NULL;
+  z.zfree = Z_NULL;
+  z.opaque = Z_NULL;
+  int ret = deflateInit(&z, level);
   if (ret != Z_OK)
     return false;
   
   /* compress until end of file */
-  for (size_t i = 0; i < length; i += CHUNK) {
-    strm.avail_in = (length - i > CHUNK) ? CHUNK : (length - i);
-
-    const int flush = ((length - i - strm.avail_in) == 0 ? Z_FINISH : Z_NO_FLUSH);
-    strm.next_in = (Bytef*) &data[i];
+  z.avail_in = 0;
+  z.next_out = (Bytef*)out;
+  z.avail_out = CHUNK;
+  for (int i = 0, flush = Z_NO_FLUSH; flush != Z_FINISH;)
+  {
+    if (z.avail_in == 0) {
+	z.next_in = (Bytef*)&data[i];
+	z.avail_in = (length - i) > CHUNK ? CHUNK : length - i;
+	i += z.avail_in;
+    }
     
-    /* run deflate() on input until output buffer not full, finish
-       compression if all of source has been read in */
-    do {
-      strm.avail_out = CHUNK;
-      strm.next_out = (Bytef*) out;
-      ret = deflate(&strm, flush);    /* no bad return value */
-      unsigned have = CHUNK - strm.avail_out;
-      stream.write(out, have);
-      if (!stream) {
-	(void)deflateEnd(&strm);
+    if (z.avail_in == 0)
+	flush = Z_FINISH;
+
+    deflate(&z, flush);
+    const unsigned have = CHUNK - z.avail_out;
+    if (have) stream.write(out, have);
+ 
+    z.next_out = (Bytef*)out;
+    z.avail_out = CHUNK;
+
+    if (!stream) {
+	(void)deflateEnd(&z);
 	return false;
-      }
-    } while (strm.avail_out == 0);
+    }
   }
 
   /* clean up and return */
-  (void)deflateEnd(&strm);
+  (void)deflateEnd(&z);
   return true;
 }
 
