@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2006 - 2008 René Rebe
+ * Copyright (C) 2006 - 2011 René Rebe
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -25,12 +25,17 @@
 
 int RAWCodec::readImage(std::istream* stream, Image& image, const std::string& decompres)
 {
+  if (image.w <= 0 || image.bps == 0 || image.spp == 0) {
+    std::cerr << "RAWCodec: image parameters not sufficently defined!" << std::endl;
+    return false;
+  }
+
   int h = image.h;
   if (h > 0) // if we know the height up-front
     image.resize(image.w, image.h);
   
   int y = 0;
-  for (y = 0; h == 0 || y < h; ++y)
+  for (y = 0; h <= 0 || y < h; ++y)
     {
       if (h <= 0) // height not known up-front, resize line by line
 	image.resize (image.w, y + 1);
