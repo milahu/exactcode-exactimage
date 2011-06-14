@@ -1,6 +1,6 @@
 /*
  * C++ BMP library.
- * Copyright (C) 2006 - 2010 René Rebe, ExactCODE GmbH Germany
+ * Copyright (C) 2006 - 2011 René Rebe, ExactCODE GmbH Germany
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -108,22 +108,23 @@ enum BMPLCSType                 /* Type of logical color space. */
 #pragma pack(push, 1)
 #endif
 
-typedef struct
+struct BMPCIEXYZ
 {
   int32_t   iCIEX;
   int32_t   iCIEY;
   int32_t   iCIEZ;
-} BMPCIEXYZ;
+};
 
-typedef struct                  /* This structure contains the x, y, and z */
+struct BMPCIEXYZTriple          /* This structure contains the x, y, and z */
 {				/* coordinates of the three colors that */
 				/* correspond */
   BMPCIEXYZ   iCIERed;        /* to the red, green, and blue endpoints for */
   BMPCIEXYZ   iCIEGreen;      /* a specified logical color space. */
   BMPCIEXYZ   iCIEBlue;
-} BMPCIEXYZTriple;
+};
 
-typedef struct
+
+struct BMPFileHeader
 {
   char	bType[2];       /* Signature "BM" */
   EndianessConverter<uint32_t,LittleEndianTraits> iSize; /* Size in bytes of the bitmap file. Should
@@ -137,13 +138,10 @@ typedef struct
 #ifdef __GNUC__
 __attribute__((packed))
 #endif
-BMPFileHeader;
+;
 
 
-/* File header size in bytes: */
-const int       BFH_SIZE = 14;
-
-typedef struct
+struct BMPInfoHeader
 {
   EndianessConverter<uint32_t,LittleEndianTraits> iSize; /* Size of BMPInfoHeader structure in bytes.
 				 * Should be used to determine start of the
@@ -196,7 +194,7 @@ typedef struct
 #ifdef __GNUC__
 __attribute__((packed))
 #endif
-BMPInfoHeader;
+;
 
 /*
  * Info header size in bytes:
@@ -210,13 +208,13 @@ static const unsigned int BIH_OS22SIZE = 64; /* for BMPT_OS22 */
  * We will use plain byte array instead of this structure, but declaration
  * provided for reference
  */
-typedef struct
+struct BMPColorEntry
 {
   char       bBlue;
   char       bGreen;
   char       bRed;
   char       bReserved;      /* Must be 0 */
-} BMPColorEntry;
+};
 
 #ifdef _MSC_VER
 #pragma pack(pop)
@@ -226,8 +224,7 @@ typedef struct
  * Image data in BMP file stored in BGR (or ABGR) format. We rearrange
  * pixels to RGB (RGBA) format.
  */
-static void
-rearrangePixels(uint8_t* buf, uint32_t width, uint32_t bit_count)
+static void rearrangePixels(uint8_t* buf, uint32_t width, uint32_t bit_count)
 {
   char tmp;
   
@@ -264,14 +261,6 @@ rearrangePixels(uint8_t* buf, uint32_t width, uint32_t bit_count)
 int BMPCodec::readImage (std::istream* stream, Image& image, const std::string& decompres)
 {
   BMPFileHeader file_hdr;
-  BMPInfoHeader info_hdr;
-  enum BMPType bmp_type;
-
-  uint32_t row, stride;
-  
-  uint32_t clr_tbl_size = 0, n_clr_elems = 3;
-  uint8_t* clr_tbl = 0;
-  uint8_t* data = 0;
   
   stream->read ((char*)&file_hdr.bType, 2);
   if (file_hdr.bType[0] != 'B' || file_hdr.bType[1] != 'M') {
@@ -287,14 +276,39 @@ int BMPCodec::readImage (std::istream* stream, Image& image, const std::string& 
   
   // fix the iSize, in early BMP file this is pure garbage
   stream->seekg (0, std::ios::end);
-  file_hdr.iSize = stream->tellg ();
-  
+  file_hdr.iSize = stream->tellg (); // TODO: minus the header?
+
+  int i = readImageWithoutFileHeader(stream, image, decompres, &file_hdr);
+  return i;
+}
+
+int BMPCodec::readImageWithoutFileHeader (std::istream* stream, Image& image, const std::string& decompres, BMPFileHeader* file_hdr)
+{
+  BMPFileHeader file_header; // only used if no file_hdr is supplied
+  BMPInfoHeader info_hdr;
+  enum BMPType bmp_type;
+  int offset = file_hdr ? sizeof(*file_hdr) : 0;
+
+  uint32_t clr_tbl_size = 0, n_clr_elems = 3;
+  uint8_t* clr_tbl = 0;
+  uint8_t* data = 0;
+
   /* -------------------------------------------------------------------- */
   /*      Read the BMPInfoHeader.                                         */
   /* -------------------------------------------------------------------- */
   
-  stream->seekg (BFH_SIZE);
+  stream->seekg (offset);
   stream->read ((char*)&info_hdr.iSize, 4);
+  
+   if (!file_hdr) {
+    offset = 0;
+    file_hdr = &file_header;
+    stream->seekg (0, std::ios::end);
+    file_hdr->iSize = stream->tellg ();
+    file_hdr->iOffBits = info_hdr.iSize; // assumed to follow after info header
+
+    stream->seekg (offset + 4);
+  }
   
   if (info_hdr.iSize == BIH_WIN4SIZE)
     bmp_type = BMPT_WIN4;
@@ -364,9 +378,9 @@ int BMPCodec::readImage (std::istream* stream, Image& image, const std::string& 
 	      << " bit files." << std::endl;
     return false;
   }
-  
+
   image.w = info_hdr.iWidth;
-  image.h = (info_hdr.iHeight > 0) ? info_hdr.iHeight : -info_hdr.iHeight;
+  image.h = std::abs(info_hdr.iHeight); // negative when upside-down
   
   switch (info_hdr.iBitCount)
     {
@@ -389,10 +403,10 @@ int BMPCodec::readImage (std::istream* stream, Image& image, const std::string& 
       clr_tbl = (uint8_t *) malloc (n_clr_elems * clr_tbl_size);
       if (!clr_tbl) {
 	std::cerr << "BMPCodec:: Can't allocate space for color table" << std::endl;
-	goto bad;
+	return false;
       }
       
-      stream->seekg (BFH_SIZE + info_hdr.iSize);
+      stream->seekg (offset + info_hdr.iSize);
       stream->read ((char*)clr_tbl, n_clr_elems * clr_tbl_size);
       
       /*for(clr = 0; clr < clr_tbl_size; ++clr) {
@@ -419,7 +433,7 @@ int BMPCodec::readImage (std::istream* stream, Image& image, const std::string& 
       break;
     }
   
-  stride = image.stride ();
+  uint32_t stride = image.stride ();
   /*printf ("w: %d, h: %d, spp: %d, bps: %d, colorspace: %d\n",
    *w, *h, *spp, *bps, info_hdr.iCompression); */
   
@@ -453,10 +467,11 @@ int BMPCodec::readImage (std::istream* stream, Image& image, const std::string& 
       std::cerr << std::hex << "red mask: " << info_hdr.iRedMask
                 << ", green mask: " << info_hdr.iGreenMask
                 << ", blue mask: " << info_hdr.iBlueMask << std::dec << std::endl; */
-      
-      data = (uint8_t*) malloc (stride*image.h);
+
+      image.resize(image.w, image.h);
+      data = image.getRawData();
       uint8_t* row_data = (uint8_t*) malloc (file_stride);
-      if (!data || !row_data) {
+      if (!row_data) {
 	std::cerr << "Can't allocate space for image buffer\n";
 	goto bad1;
       }
@@ -465,9 +480,9 @@ int BMPCodec::readImage (std::istream* stream, Image& image, const std::string& 
       const int g_shift = last_bit_set (info_hdr.iGreenMask) - 7;
       const int b_shift = last_bit_set (info_hdr.iBlueMask) - 7;
       
-      for (row = 0; row < (uint32_t)image.h; ++row)
+      for (uint32_t row = 0; row < (uint32_t)image.h; ++row)
       {
-	std::istream::pos_type offset = file_hdr.iOffBits + row * file_stride;
+	std::istream::pos_type offset = file_hdr->iOffBits + row * file_stride;
 	stream->seekg (offset);
 	
 	if (stream->tellg () != offset) {
@@ -528,7 +543,7 @@ int BMPCodec::readImage (std::istream* stream, Image& image, const std::string& 
       //std::cerr << "RLE" << (info_hdr.iCompression == BMPC_RLE4 ? "4" : "8")
       //	<< " compressed\n";
       
-      compr_size = file_hdr.iSize - file_hdr.iOffBits;
+      compr_size = file_hdr->iSize - file_hdr->iOffBits;
       uncompr_size = image.w * image.h;
       
       comprbuf = (uint8_t *) malloc( compr_size );
@@ -542,7 +557,7 @@ int BMPCodec::readImage (std::istream* stream, Image& image, const std::string& 
 	goto bad1;
       }
       
-      stream->seekg (*file_hdr.iOffBits);
+      stream->seekg (*file_hdr->iOffBits);
       stream->read ((char*)comprbuf, compr_size);
       i = j = x = 0;
       
@@ -609,7 +624,7 @@ int BMPCodec::readImage (std::istream* stream, Image& image, const std::string& 
       }
       
       // TODO: suboptimal, later improve the above to yield the corrent orientation natively
-      for (row = 0; row < (uint32_t)image.h; ++row) {
+      for (uint32_t row = 0; row < (uint32_t)image.h; ++row) {
 	memcpy (data + row * image.w, uncomprbuf + (image.h - 1 - row) * image.w, image.w);
 	rearrangePixels(data + row * image.w, image.w, info_hdr.iBitCount);
       }
@@ -617,10 +632,9 @@ int BMPCodec::readImage (std::istream* stream, Image& image, const std::string& 
       free(uncomprbuf);
       image.bps = 8;
     }
+    image.setRawData(data);
     break;
   } /* switch */
-  
-  image.setRawData (data);
   
   // convert to RGB color-space - we do not handle palete images internally
   
@@ -655,9 +669,6 @@ int BMPCodec::readImage (std::istream* stream, Image& image, const std::string& 
     free(clr_tbl);
   clr_tbl = NULL;
   
-  return false;
-  
- bad:
   return false;
 }
 
@@ -707,11 +718,11 @@ bool BMPCodec::writeImage (std::ostream* stream, Image& image, int quality,
   // BMP image payload needs to be 4 byte aligned :-(
   int file_stride = ((image.w * info_hdr.iBitCount + 7) / 8 + 3) / 4 * 4;
   
-  file_hdr.iOffBits = BFH_SIZE + hdr_size + info_hdr.iClrUsed * n_clr_elems;
+  file_hdr.iOffBits = sizeof(file_hdr) + hdr_size + info_hdr.iClrUsed * n_clr_elems;
   file_hdr.iSize =  file_hdr.iOffBits + file_stride * image.h;
   
   // write header meta info
-  stream->write ((char*)&file_hdr, BFH_SIZE);
+  stream->write ((char*)&file_hdr, sizeof(file_hdr));
   stream->write ((char*)&info_hdr, hdr_size);
   
   // write color table
