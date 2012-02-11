@@ -1,6 +1,6 @@
 /*
  * Colorspace conversions.
- * Copyright (C) 2006 - 2010 René Rebe, ExactCOD GmbH Germany
+ * Copyright (C) 2006 - 2011 René Rebe, ExactCOD GmbH Germany
  * Copyright (C) 2007 Susanne Klaus, ExactCODE
  *
  * This program is free software; you can redistribute it and/or modify
@@ -127,6 +127,19 @@ void colorspace_rgba8_to_rgb8 (Image& image)
   image.setRawData();
 }
 
+void colorspace_argb8_to_rgb8 (Image& image)
+{
+  uint8_t* output = image.getRawData();
+  for (uint8_t* it = image.getRawData(); it < image.getRawData() + image.w*image.h*image.spp;)
+    {
+      it++; // skip over a
+      *output++ = *it++;
+      *output++ = *it++;
+      *output++ = *it++;
+    }
+  image.spp = 3; // converted data right now
+  image.setRawData();
+}
 
 void colorspace_rgb8_to_gray8 (Image& image, const int bytes)
 {
@@ -197,7 +210,7 @@ void colorspace_gray8_denoise_neighbours (Image &image, bool gross)
   struct compare_and_set
   {
     const Image& image;
-    const unsigned int stride;
+    const long stride;
     compare_and_set (const Image& _image)
       : image(_image), stride (image.stride())
     {

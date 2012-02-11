@@ -1,6 +1,6 @@
 /*
  * Copyright (C) 2008 Valentin Ziegler, ExactCODE GmbH
- * Copyright (C) 2009-2010 René Rebe, ExactCODE GmbH
+ * Copyright (C) 2009-2011 René Rebe, ExactCODE GmbH
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -760,6 +760,16 @@ namespace LuaWrapper {
     static void convert(lua_State* L, unsigned int value)
     {
       lua_pushinteger(L, value);
+    }
+  };
+
+  template <>
+  class Pack<float>
+  {
+  public:
+    static void convert(lua_State* L, float value)
+    {
+      lua_pushnumber(L, value);
     }
   };
 

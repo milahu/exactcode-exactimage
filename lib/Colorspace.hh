@@ -1,6 +1,6 @@
 /*
  * Colorspace conversions.
- * Copyright (C) 2006 - 2010 René Rebe, ExactCOD GmbH Germany
+ * Copyright (C) 2006 - 2011 René Rebe, ExactCOD GmbH Germany
  * Copyright (C) 2007 Susanne Klaus, ExactCODE
  *
  * This program is free software; you can redistribute it and/or modify
@@ -23,6 +23,9 @@
 #include "Image.hh"
 
 void normalize (Image& image, unsigned char low = 0, unsigned char high = 0);
+
+void colorspace_rgba8_to_rgb8 (Image& image);
+void colorspace_argb8_to_rgb8 (Image& image);
 
 void colorspace_rgb8_to_gray8 (Image& image, const int bytes = 3);
 void colorspace_rgb8_to_rgb8a (Image& image, uint8_t alpha=0xff);
