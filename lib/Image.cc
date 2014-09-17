@@ -1,6 +1,6 @@
 /*
  * The Plain Old Data encapsulation of pixel, raster data.
- * Copyright (C) 2005 - 2009 René Rebe
+ * Copyright (C) 2005 - 2012 René Rebe
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -124,8 +124,25 @@ void Image::resize (int _w, int _h) {
   w = _w;
   h = _h;
   
-  // reuse:
-  setRawDataWithoutDelete ((uint8_t*) realloc (data, stride() * h));
+  setRawDataWithoutDelete((uint8_t*)::realloc(data, stride() * h));
+}
+
+void Image::realloc () {
+  if (!data)
+     return; // not yet loaded, delayed, no-op
+  
+#ifdef __GLIBC__
+  resize(w, h); // realloc, supposed to shrink
+#else
+  // the OS allocator may not shrink the buffer, though that may be important for the application, ...
+  uint8_t* newdata = (uint8_t*)malloc(stride() * h);
+  if (newdata) {
+    memcpy(newdata, data, stride() * h);
+    setRawData(newdata);
+  } else {
+    resize(w, h); // at least try realloc, ...
+  }
+#endif
 }
 
 void Image::setDecoderID (const std::string& id) {

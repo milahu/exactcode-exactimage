@@ -1,6 +1,6 @@
 /*
  * Colorspace conversions.
- * Copyright (C) 2006 - 2011 René Rebe, ExactCOD GmbH Germany
+ * Copyright (C) 2006 - 2013 René Rebe, ExactCOD GmbH Germany
  * Copyright (C) 2007 Susanne Klaus, ExactCODE
  *
  * This program is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 
 #include <iostream>
 #include <map>
+#include <vector>
 
 #include "Image.hh"
 #include "ImageIterator2.hh"
@@ -27,6 +28,46 @@
 #include "Colorspace.hh"
 
 #include "Endianess.hh"
+
+template <typename T>
+struct histogram_template
+{
+  std::vector<std::vector<unsigned int> > operator() (Image& image, int bins = 256)
+  {
+    std::vector<std::vector<unsigned int> > hist;
+    hist.resize(image.spp);
+
+    typename T::accu a;
+    
+      for (int i = 0; i < image.spp; ++i)
+	  hist[i].resize(bins, 0);
+      
+      typename T::accu one = T::accu::one();
+
+      T it (image);
+      for (int y = 0; y < image.h; ++y) {
+	for (int x = 0; x < image.w; ++x, ++it)
+	  {
+	    a = *it;
+            for (int i = 0; i < image.spp; ++i) {
+		typename T::accu::vtype v = a.v[i];
+    		int j = (int)(v * (bins-1) / one.v[i]);
+		if (j < 0) j = 0;
+		else if (j >= bins) j = bins - 1;
+		hist[i][j]++;
+	    }
+	  }
+      }
+
+      return hist;
+    }
+};
+
+std::vector<std::vector<unsigned int> > histogram(Image& image, int bins)
+{
+    return codegen_return<std::vector<std::vector<unsigned int> >,
+	histogram_template> (image, bins);
+}
 
 template <typename T>
 struct normalize_template
@@ -45,7 +86,7 @@ struct normalize_template
       typedef std::vector<typename T::accu::vtype> histogram_type;
       typename T::accu::vtype hsize;
       T::accu::one().getL(hsize);
-      histogram_type histogram(hsize);
+      histogram_type histogram(hsize + 1);
       
       T it (image);
       typename T::accu::vtype l;
@@ -124,7 +165,7 @@ void colorspace_rgba8_to_rgb8 (Image& image)
       it++; // skip over a
     }
   image.spp = 3; // converted data right now
-  image.setRawData();
+  image.resize(image.w, image.h); // realloc
 }
 
 void colorspace_argb8_to_rgb8 (Image& image)
@@ -138,22 +179,23 @@ void colorspace_argb8_to_rgb8 (Image& image)
       *output++ = *it++;
     }
   image.spp = 3; // converted data right now
-  image.setRawData();
+  image.resize(image.w, image.h); // realloc
 }
 
-void colorspace_rgb8_to_gray8 (Image& image, const int bytes)
+void colorspace_rgb8_to_gray8 (Image& image, const int bytes, const int wR, const int wG, const int wB)
 {
+  const int sum = wR + wG + wB;
   uint8_t* output = image.getRawData();
   for (uint8_t* it = image.getRawData(); it < image.getRawData() + image.stride() * image.h; it += bytes)
     {
       // R G B order and associated weighting
-      int c = (int)it[0] * 28;
-      c += (int)it[1] * 59;
-      c += (int)it[2] * 11;
-      *output++ = (uint8_t)(c / 100);
+      int c  = (int)it[0] * wR;
+          c += (int)it[1] * wG;
+          c += (int)it[2] * wB;
+      *output++ = (uint8_t)(c / sum);
     }
   image.spp = 1; // converted data right now
-  image.setRawData();
+  image.resize(image.w, image.h); // realloc
 }
 
 void colorspace_rgb16_to_gray16 (Image& image)
@@ -170,7 +212,7 @@ void colorspace_rgb16_to_gray16 (Image& image)
       *output++ = (uint16_t)(c / 100);
     }
   image.spp = 1; // converted data right now
-  image.setRawData();
+  image.resize(image.w, image.h); // realloc
 }
 
 void colorspace_rgb8_to_rgb8a (Image& image, uint8_t alpha)
@@ -317,7 +359,7 @@ void colorspace_gray8_to_gray1 (Image& image, uint8_t threshold)
 	}
     }
   image.bps = 1;
-  image.setRawData();
+  image.resize(image.w, image.h); // realloc
 }
 
 void colorspace_gray8_to_gray4 (Image& image)
@@ -348,7 +390,7 @@ void colorspace_gray8_to_gray4 (Image& image)
 	}
     }
   image.bps = 4;
-  image.setRawData();
+  image.resize(image.w, image.h); // realloc
 }
 void colorspace_gray8_to_gray2 (Image& image)
 {
@@ -378,7 +420,7 @@ void colorspace_gray8_to_gray2 (Image& image)
 	}
     }
   image.bps = 2;
-  image.setRawData();
+  image.resize(image.w, image.h); // realloc
 }
 
 void colorspace_gray8_to_rgb8 (Image& image)
@@ -580,10 +622,7 @@ void colorspace_16_to_8 (Image& image)
 	*output++ = it[1];
     }
   image.bps = 8; // converted 8bit data
-
-  // reallocate, to free half of the memory
-  image.setRawDataWithoutDelete	((uint8_t*)realloc(image.getRawData(),
-		    		  image.stride() * image.h));
+  image.resize(image.w, image.h); // realloc
 }
 
 void colorspace_8_to_16 (Image& image)

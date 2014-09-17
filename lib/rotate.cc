@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2006 - 2010 René Rebe, ExactCODE GmbH Germany.
+ * Copyright (C) 2006 - 2013 René Rebe, ExactCODE GmbH Germany.
  *           (C) 2006, 2007 Archivista GmbH, CH-8042 Zuerich
  * 
  * This program is free software; you can redistribute it and/or modify
@@ -241,8 +241,8 @@ struct rotate_template
     Image orig_image; orig_image.copyTransferOwnership(image);
     image.resize (image.w, image.h);
 
-    const double cached_sin = sin (angle);
-    const double cached_cos = cos (angle);
+    const float cached_sin = sin (angle);
+    const float cached_cos = cos (angle);
   
     #pragma omp parallel for schedule (dynamic, 16)
     for (int y = 0; y < image.h; ++y)
@@ -251,8 +251,8 @@ struct rotate_template
       it.at(0, y);
       for (int x = 0; x < image.w; ++x)
 	{
-	  double ox =   (x - xcent) * cached_cos + (y - ycent) * cached_sin;
-	  double oy = - (x - xcent) * cached_sin + (y - ycent) * cached_cos;
+	  float ox =   (x - xcent) * cached_cos + (y - ycent) * cached_sin;
+	  float oy = - (x - xcent) * cached_sin + (y - ycent) * cached_cos;
 	  
 	  ox += xcent;
 	  oy += ycent;
@@ -369,44 +369,49 @@ struct copy_crop_rotate_template
     new_image->copyMeta (image);
     new_image->resize (w, h);
     
-    const double cached_sin = sin (angle);
-    const double cached_cos = cos (angle);
+    const float cached_sin = sin (angle);
+    const float cached_cos = cos (angle);
 
     #pragma omp parallel for schedule (dynamic, 16)
     for (unsigned int y = 0; y < h; ++y)
     {
       T it (*new_image);
+      T src (image);
       it.at(0, y);
       for (unsigned int x = 0; x < w; ++x)
 	{
-	  const double ox = ( (double)x * cached_cos + (double)y * cached_sin) + x_start;
-	  const double oy = (-(double)x * cached_sin + (double)y * cached_cos) + y_start;
+	  const float ox = ( (float)x * cached_cos + (float)y * cached_sin) + x_start;
+	  const float oy = (-(float)x * cached_sin + (float)y * cached_cos) + y_start;
 
-	  T orig_it (image);
-	  typename T::accu a;
- 
+	  typename T::accu a1;
 	  if (ox >= 0 && oy >= 0 &&
-	      ox < image.w && oy < image.h) {
+	      ox < image.w && oy < image.h)
+	  {
+	    const int sx = (int)floor(ox);
+	    const int sy = (int)floor(oy);
 	    
-	    int oxx = (int)floor(ox);
-	    int oyy = (int)floor(oy);
+	    const int sxx = std::min (sx+1, image.w-1);
+	    const int syy = std::min (sy+1, image.h-1);
 	    
-	    int oxx2 = std::min (oxx+1, image.w-1);
-	    int oyy2 = std::min (oyy+1, image.h-1);
+	    const int xdist = (int) ((ox - sx) * 256);
+	    const int ydist = (int) ((oy - sy) * 256);
 	    
-	    int xdist = (int) ((ox - oxx) * 256);
-	    int ydist = (int) ((oy - oyy) * 256);
+	    a1  = (*src.at (sx,  sy )) * ((256-xdist));
+	    a1 += (*src.at (sxx, sy )) * (xdist      );
+	    a1 /= 256;
 	    
-	    a  = (*orig_it.at(oxx,  oyy))  * ((256 - xdist) * (256 - ydist));
-	    a += (*orig_it.at(oxx2, oyy))  * (xdist         * (256 - ydist));
-	    a += (*orig_it.at(oxx,  oyy2)) * ((256 - xdist) * ydist);
-	    a += (*orig_it.at(oxx2, oyy2)) * (xdist         * ydist);
-	    a /= (256 * 256);
+	    typename T::accu a2;
+	    a2  = (*src.at (sx,  syy)) * ((256-xdist));
+	    a2 += (*src.at (sxx, syy)) * (xdist      );
+	    a2 /= 256;
+	    
+	    a1 = a1 * (256-ydist) + a2 * ydist;
+	    a1 /= 256;
 	  }
 	  else
-	    a = (background);
+	    a1 = (background);
 	  
-	  it.set (a);
+	  it.set(a1);
 	  ++it;
 	}
     }
@@ -420,4 +425,63 @@ Image* copy_crop_rotate (Image& image, int x_start, int y_start,
 {
   return codegen_return<Image*, copy_crop_rotate_template> (image, x_start, y_start,
 							    w, h, angle, background);
+}
+
+template <typename T>
+struct copy_crop_rotate_nn_template
+{
+  Image* operator() (Image& image, int x_start, int y_start,
+		     unsigned int w, unsigned int h,
+		     double angle, const Image::iterator& background)
+  {
+    angle = fmod (angle, 360);
+    if (angle < 0)
+      angle += 360;
+    
+    // trivial code just for testing, to be optimized
+    
+    angle = angle / 180 * M_PI;
+    
+    Image* new_image = new Image;
+    new_image->copyMeta (image);
+    new_image->resize (w, h);
+    
+    const float cached_sin = sin (angle);
+    const float cached_cos = cos (angle);
+
+    #pragma omp parallel for schedule (dynamic, 16)
+    for (unsigned int y = 0; y < h; ++y)
+    {
+      T it (*new_image);
+      it.at(0, y);
+      for (unsigned int x = 0; x < w; ++x)
+	{
+	  const int ox = ( (float)x * cached_cos + (float)y * cached_sin) + x_start;
+	  const int oy = (-(float)x * cached_sin + (float)y * cached_cos) + y_start;
+
+	  T orig_it (image);
+	  typename T::accu a;
+ 
+	  if (ox >= 0 && oy >= 0 &&
+	      ox < image.w && oy < image.h) {
+	    
+	    a  = *orig_it.at(ox,  oy);
+	  }
+	  else
+	    a = (background);
+	  
+	  it.set (a);
+	  ++it;
+	}
+    }
+    return new_image;
+  }
+};
+
+Image* copy_crop_rotate_nn (Image& image, int x_start, int y_start,
+			    unsigned int w, unsigned int h,
+			    double angle, const Image::iterator& background)
+{
+  return codegen_return<Image*, copy_crop_rotate_nn_template> (image, x_start, y_start,
+							       w, h, angle, background);
 }
