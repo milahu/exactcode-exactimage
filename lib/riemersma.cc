@@ -1,6 +1,6 @@
 /*
- * A Balanced Dithering Technique
- * Copyright (C) 2006 - 2013 René Rebe, ExactCOD GmbH Germany
+ * Colorspace conversions..
+ * Copyright (C) 2006 - 2008 René Rebe, ExactCOD GmbH Germany
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -16,18 +16,13 @@
  * copyright holder ExactCODE GmbH Germany.
  *
  * Based uppon:
- *   C/C++ Users Journal, December 1998: Thiadmer Riemersma
+ *   C/C++ Users Journal, December 1998: A Balanced Dithering Technique
+ *                                       Thiadmer Riemersma
  */
-
-#include "riemersma.h"
 
 #include <math.h>
 #include <string.h>
-
-// substitutes "log2(n)", which is apparently not available on BSD, OS X
-static inline double priv_log2(double n) {
-    return log(n) / log(2);
-}
+#include <inttypes.h>	// int8_t
 
 enum direction_t {
   NONE,
@@ -178,18 +173,21 @@ void hilbert_level(int level, direction_t direction)
   }
 }
 
+// substitutes "log2(n)", which is apparently not available on BSD, OS X
+inline double priv_log2(double n) {
+  return log(n) / log(2);
+}
 
-void Riemersma(Image& image, int shades)
+void Riemersma(uint8_t* image, int width, int height, int shades, int bytes)
 {
-  uint8_t* raw = image.getRawData();
-  img_width = image.w;
-  img_height = image.h;
-  img_bytes = image.spp;
+  img_width = width;
+  img_height = height;
+  img_bytes = bytes;
   
   // determine the required order of the Hilbert curve
-  const int size = img_width > img_height ? img_width : img_height;
+  const int size = width > height ? width : height;
   
-  for (int ch = 0; ch < img_bytes; ++ch) {
+  for (int ch = 0; ch < bytes; ++ch) {
     int level = (int) priv_log2 (size);
     if ((1L << level) < size)
       ++level;
@@ -200,7 +198,7 @@ void Riemersma(Image& image, int shades)
     cur_x = 0;
     cur_y = 0;
     
-    img_ptr = raw + ch;
+    img_ptr = image + ch;
     
     if (level > 0)
       hilbert_level(level, UP);

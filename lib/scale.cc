@@ -172,18 +172,15 @@ struct box_scale_template
     T dst (new_image);
   
     // prepare boxes
-#if defined(_MSC_VER) || defined(__clang__)
+#ifdef _MSC_VER
     std::vector<typename T::accu> boxes(new_image.w);
-#else
-    typename T::accu boxes [new_image.w]; 
-#endif
-
-#if defined(_MSC_VER)
     std::vector<int> count(new_image.w);
-    std::vector<int> bindex(image.w); // pre-computed box-indexes
+    std::vector<int> bindex(image.w);
 #else
+    typename T::accu boxes [new_image.w];
     int count [new_image.w];
-    int bindex [image.w]; // pre-computed box indexes
+    // pre-compute box indexes
+    int bindex [image.w];
 #endif
     for (int sx = 0; sx < image.w; ++sx)
       bindex[sx] = std::min ((int)(scalex * sx), new_image.w - 1);
