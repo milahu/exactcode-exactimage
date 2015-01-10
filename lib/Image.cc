@@ -1,6 +1,6 @@
 /*
  * The Plain Old Data encapsulation of pixel, raster data.
- * Copyright (C) 2005 - 2012 René Rebe
+ * Copyright (C) 2005 - 2015 René Rebe
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -24,12 +24,12 @@
 #include "Codecs.hh"
 
 Image::Image ()
-  : modified(false), meta_modified(false), xres(0), yres(0), codec(0), data(0), w(0), h(0), bps(0), spp(0)
+  : modified(false), meta_modified(false), xres(0), yres(0), codec(0), data(0), w(0), h(0), bps(0), spp(0), rowstride(0)
 {
 }
 
 Image::Image (Image& other)
-  : modified(false), meta_modified(false), xres(0), yres(0), codec(0), data(0), w(0), h(0), bps(0), spp(0)
+  : modified(false), meta_modified(false), xres(0), yres(0), codec(0), data(0), w(0), h(0), bps(0), spp(0), rowstride(0)
 {
   operator= (other);
 }
@@ -50,22 +50,20 @@ void Image::copyMeta (const Image& other)
   h = other.h;
   bps = other.bps;
   spp = other.spp;
+  rowstride = other.rowstride;
   xres = other.xres;
   yres = other.yres;
 }
 
 Image& Image::operator= (const Image& other)
 {
-  copyMeta (other);
-  
   uint8_t* d = other.getRawData();
-  if (d) {
-    resize (w, h);
+  copyMeta (other);
+  resize (w, h, rowstride); // allocate
+  if (d && data) {
     memcpy (data, d, stride() * h);
   }
-  else {
-    setRawData();
-  }
+  setRawData();
   
   return *this;
 }
@@ -120,18 +118,30 @@ void Image::setRawDataWithoutDelete (uint8_t* _data) {
   setRawData ();
 }
 
-void Image::resize (int _w, int _h) {
-  w = _w;
-  h = _h;
-  
-  setRawDataWithoutDelete((uint8_t*)::realloc(data, stride() * h));
+void Image::resize (int _w, int _h, unsigned _stride) {
+  std::swap(w, _w);
+  std::swap(h, _h);
+  std::swap(rowstride, _stride);
+  uint8_t* ptr = (uint8_t*)::realloc(data, stride() * h);
+  if (ptr) {
+    setRawDataWithoutDelete(ptr);
+  } else {
+    // if non-zero size
+    if (w * h != 0) {
+      // restore
+      w = _w;
+      h = _h;
+      rowstride = _stride;
+      throw std::bad_alloc();
+    }
+  }
 }
 
 void Image::realloc () {
   if (!data)
      return; // not yet loaded, delayed, no-op
   
-#ifdef __GLIBC__
+#if !defined(__APPLE__)
   resize(w, h); // realloc, supposed to shrink
 #else
   // the OS allocator may not shrink the buffer, though that may be important for the application, ...
@@ -158,7 +168,17 @@ ImageCodec* Image::getCodec() {
 }
 
 void Image::setCodec (ImageCodec* _codec) {
+  // do not reset, nor free when the same codec is re-sety
+  if (codec == _codec)
+    return;
+  
+  // release attached codec
+  if (codec) {
+    delete (codec);
+  }
+
   codec = _codec;
+  
   // at the moment the codec is attached the data recent, 0 on detach
   if (codec) {
     modified = meta_modified = false;

@@ -1,6 +1,6 @@
 /*
  * The Plain Old Data encapsulation of pixel, raster data.
- * Copyright (C) 2005 - 2012 René Rebe
+ * Copyright (C) 2005 - 2015 René Rebe
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -16,12 +16,16 @@
  * copyright holder ExactCODE GmbH Germany.
  */
 
-/* Only minimal abstraction is done here to allow all sorts of
- * hand optimized low-level optimizations.
+/* Only minimal abstraction is done here, to allow all sorts of
+ * hand optimized low-level operations.
  *
- * On loading a codec might be attached. The codec might be querried
+ * While historically we only supported packed, byte-aligned scanlines,
+ * since 2015 we also support abritrary strides. However, most algorithms
+ * resizing the data usually compact the image to byte-aligned scanlines.
+ *
+ * On load a codec might be attached. The codec might be querried
  * to decode the image data later on (decode on access) to allow
- * avoiding image decoding if the data is not accessed at all.
+ * avoiding image decoding if the data is never accessed at all.
  *
  * Equivalently writing can be optimized by keeping the codec
  * around and saving the original data without recompression
@@ -114,9 +118,8 @@ public:
   void setRawData (uint8_t* _data);
   void setRawDataWithoutDelete (uint8_t* _data);
   
-  void resize (int _w, int _h);
+  void resize (int _w, int _h, unsigned stride = 0);
   void realloc ();
-  void New (int _w, int _h) DEPRECATED { resize (_w, _h); }
   
   void setDecoderID (const std::string& id);
   const std::string& getDecoderID ();
@@ -205,12 +208,8 @@ public:
   int width () const { return w; }
   int height () const { return h; }
   
-  int stride () const {
-    return (w * spp * bps + 7) / 8;
-  }
-  
-  int Stride () const DEPRECATED {
-    return stride ();
+  unsigned stride () const {
+    return rowstride ? rowstride : (w * spp * bps + 7) / 8;
   }
   
   int bitsPerSample () const { return bps; }
@@ -235,8 +234,9 @@ public:
   void setResolutionX (int _xres) { setResolution(_xres, yres); }
   void setResolutionY (int _yres) { setResolution(xres, _yres); }
 
-  /* TODO: should be unsigned */
-  int w DEPRECATED, h DEPRECATED, bps DEPRECATED, spp DEPRECATED;
+  int w DEPRECATED, h DEPRECATED; // TODO: unsigned?
+  unsigned short bps DEPRECATED, spp DEPRECATED;
+  unsigned rowstride DEPRECATED;
   
 public:
   

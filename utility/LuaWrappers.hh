@@ -1,6 +1,6 @@
 /*
  * Copyright (C) 2008 Valentin Ziegler, ExactCODE GmbH
- * Copyright (C) 2008-2010 René Rebe, ExactCODE GmbH
+ * Copyright (C) 2008-2014 René Rebe, ExactCODE GmbH
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -406,6 +406,43 @@ public:
   static const bool noindex = true;
 };
 
+
+template <
+  typename OBJ
+  a1c(typename P1)
+  a2c(typename P2)
+  a3c(typename P3)
+  a4c(typename P4)
+  a5c(typename P5)
+  a6c(typename P6)
+  a7c(typename P7)
+  a8c(typename P8)
+  >
+class name(CtorWrapper_N_)
+{
+public:
+  typedef OBJ myobjectT;
+
+  static int Wrapper(lua_State* L)
+  {
+    Pack<OBJ*>::convert(L,
+			new OBJ(L comma
+				a1(Unpack<P1>::convert(L, 1))
+				a2c(Unpack<P2>::convert(L, 2))
+				a3c(Unpack<P3>::convert(L, 3))
+				a4c(Unpack<P4>::convert(L, 4))
+				a5c(Unpack<P5>::convert(L, 5))
+				a6c(Unpack<P6>::convert(L, 6))
+				a7c(Unpack<P7>::convert(L, 7))
+				a8c(Unpack<P8>::convert(L, 8))
+			       ));
+    runAutoRelease();
+    return 1;
+  }
+
+  static const bool hasmeta = true;
+  static const bool noindex = true;
+};
 
 
 template <

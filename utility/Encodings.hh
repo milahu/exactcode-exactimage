@@ -1,6 +1,6 @@
 /*
  * General purpose encoding and decoding.
- * Copyright (C) 2007 - 2012 Rene Rebe, ExactCODE GmbH
+ * Copyright (C) 2007 - 2014 Rene Rebe, ExactCODE GmbH
  * Copyright (c) 2008 Valentin Ziegle, ExactCODE GmbH
  * Copyright (C) 2007 Susanne Klaus, ExactCODE GmbH
  * 
@@ -178,7 +178,7 @@ bool DecodeZlib(std::ostream& stream,
 		const int windowBits = 15)
 {
   static const unsigned CHUNK = 16 * 1024;
-  
+  static bool trace = false;
   z_stream z;
   char out[CHUNK];
   
@@ -193,10 +193,10 @@ bool DecodeZlib(std::ostream& stream,
   z.next_in = (Bytef*)&data[0];
   z.avail_in = length;
   
-  /* decompress until end of file */
-  while (z.avail_in)
+  // decompress until end of file or input data
+  while (z.avail_in && ret != Z_STREAM_END)
   {
-    if (false)
+    if (trace)
     std::cerr << " @ " << z.next_in - (Bytef*)&data[0]
 	      << " avail in: " << z.avail_in << std::endl;
       
@@ -205,7 +205,7 @@ bool DecodeZlib(std::ostream& stream,
     z.next_out = (Bytef*)out;
     z.avail_out = CHUNK;
     ret = inflate(&z, Z_SYNC_FLUSH);
-    if (false)
+    if (trace)
     std::cerr << "  ret: " << ret
 	      << ", avail_out: " << z.avail_out
 	      << ", next_in: " << (void*)z.next_in
@@ -224,8 +224,8 @@ bool DecodeZlib(std::ostream& stream,
     }
   }
 
-  /* clean up and return */
-  (void)deflateEnd(&z);
+  // clean up and return
+  (void)inflateEnd(&z);
   return true;  
 }
 
@@ -233,6 +233,7 @@ inline bool EncodeZlib (std::ostream& stream, const char* data,
 			size_t length, int level = 9)
 {
   static const unsigned CHUNK = 16 * 1024;
+  static const bool trace = false;
   
   z_stream z;
   char out[CHUNK];
@@ -258,8 +259,8 @@ inline bool EncodeZlib (std::ostream& stream, const char* data,
     z.avail_out = CHUNK;
     deflate(&z, flush);
     const unsigned have = CHUNK - z.avail_out;
-
-    if (false)
+    
+    if (trace)
     std::cerr << "  ret: " << ret << ", have: " << have
 	      << ", avail_in: " << z.avail_in
 	      << ", avail_out: " << z.avail_out
@@ -279,7 +280,7 @@ inline bool EncodeZlib (std::ostream& stream, const char* data,
     }
   } while (z.avail_out < CHUNK);
 
-  /* clean up and return */
+  // clean up and return
   (void)deflateEnd(&z);
   return true;
 }

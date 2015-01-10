@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2006 - 2013 René Rebe, ExactCODE GmbH Germany.
+ * Copyright (C) 2006 - 2015 René Rebe, ExactCODE GmbH Germany.
  *           (C) 2006, 2007 Archivista GmbH, CH-8042 Zuerich
  * 
  * This program is free software; you can redistribute it and/or modify
@@ -30,6 +30,10 @@
 
 #include "scale.hh"
 
+#ifdef _MSC_VER
+#include <vector>
+#endif
+
 void scale (Image& image, double scalex, double scaley)
 {
   if (scalex == 1.0 && scaley == 1.0)
@@ -51,6 +55,7 @@ struct nearest_scale_template
 {
   void operator() (Image& new_image, double scalex, double scaley)
   {
+    
     Image image;
     image.copyTransferOwnership (new_image);
     
@@ -90,20 +95,30 @@ void nearest_scale (Image& image, double scalex, double scaley)
 template <typename T>
 struct bilinear_scale_template
 {
-  void operator() (Image& new_image, double scalex, double scaley)
+  void operator() (Image& new_image, double scalex, double scaley, bool fixed)
   {
+    if (!fixed) {
+      scalex = (int)(scalex * new_image.w);
+      scaley = (int)(scaley * new_image.h);
+    }
+      
     Image image;
     image.copyTransferOwnership (new_image);
 
-    new_image.resize ((int)(scalex * (double) image.w),
-		      (int)(scaley * (double) image.h));
-    new_image.setResolution (scalex * image.resolutionX(),
-			     scaley * image.resolutionY());
+    new_image.resize (scalex, scaley);
+    new_image.setResolution (new_image.w * image.resolutionX() / image.w,
+			     new_image.h * image.resolutionY() / image.h);
     
     // cache x offsets, 2x speedup
+#ifndef _MSC_VER
     float bxmap[new_image.w];
     int sxmap[new_image.w];
     int sxxmap[new_image.w];
+#else
+    std::vector<float> bxmap(new_image.w);
+    std::vector<int> sxmap(new_image.w);
+    std::vector<int> sxxmap(new_image.w);
+#endif
     for (int x = 0; x < new_image.w; ++x) {
       bxmap[x] = (float)x / (new_image.w - 1) * (image.w - 1);
       sxmap[x] = (int)floor(bxmap[x]);
@@ -148,11 +163,11 @@ struct bilinear_scale_template
   }
 };
 
-void bilinear_scale (Image& image, double scalex, double scaley)
+void bilinear_scale (Image& image, double scalex, double scaley, bool fixed)
 {
   if (scalex == 1.0 && scaley == 1.0)
     return;
-  codegen<bilinear_scale_template> (image, scalex, scaley);
+  codegen<bilinear_scale_template> (image, scalex, scaley, fixed);
 }
 
 template <typename T>
@@ -172,15 +187,18 @@ struct box_scale_template
     T dst (new_image);
   
     // prepare boxes
-#ifdef _MSC_VER
+#if defined(_MSC_VER) || defined(__clang__)
     std::vector<typename T::accu> boxes(new_image.w);
-    std::vector<int> count(new_image.w);
-    std::vector<int> bindex(image.w);
 #else
-    typename T::accu boxes [new_image.w];
+    typename T::accu boxes [new_image.w]; 
+#endif
+
+#if defined(_MSC_VER)
+    std::vector<int> count(new_image.w);
+    std::vector<int> bindex(image.w); // pre-computed box-indexes
+#else
     int count [new_image.w];
-    // pre-compute box indexes
-    int bindex [image.w];
+    int bindex [image.w]; // pre-computed box indexes
 #endif
     for (int sx = 0; sx < image.w; ++sx)
       bindex[sx] = std::min ((int)(scalex * sx), new_image.w - 1);
@@ -305,9 +323,26 @@ void bicubic_scale (Image& new_image, double scalex, double scaley)
 #ifndef _MSC_VER
 
 template <typename T>
+T interp(float x, float y, const T&a,  const T& b, const T& c, const T& d)
+{
+  // x, y: [0 .. 1] // we use 256-scale for fix-point int images
+  if (x >= y) {
+    float b1 = -(x - 1);
+    float b2 = (x - 1) - (y - 1);
+    float b3 = 1 - b1 - b2;
+    return (a * (256 * b1) + d * (256 * b2) + c * (256 * b3)) / 256;
+  } else {
+    float b1 = -(y - 1);
+    float b2 = -((x - 1) - (y - 1));
+    float b3 = 1 - b1 - b2;
+    return (a * (256 * b1) + b * (256 * b2) + c * (256 * b3)) / 256;
+  }
+}
+
+template <typename T>
 struct ddt_scale_template
 {
-  void operator() (Image& new_image, double scalex, double scaley)
+  void operator() (Image& new_image, double scalex, double scaley, bool extended)
   {
     Image image;
     image.copyTransferOwnership (new_image);
@@ -318,14 +353,19 @@ struct ddt_scale_template
 			     scaley * image.resolutionY());
     
     // first scan the source image and build a direction map
-    char dir_map [image.h][image.w];
+    // TODO: we could do the check on-the-fly, ...
+    char dir_map [image.h - 1][image.w - 1];
     
+    // A - D
+    // |   |
+    // B - C
     T src_a(image), src_b(image), src_c(image), src_d(image);
-    src_a.at(0, 1);
-    src_b.at(1, 0);
-    src_c.at(1, 1);
-    
     for (int y = 0; y < image.h-1; ++y) {
+      src_a.at(0, y);
+      src_b.at(0, y+1);
+      src_c.at(1, y+1);
+      src_d.at(1, y);
+      
       for (int x = 0; x < image.w-1; ++x) {
 	typename T::accu::vtype a, b, c, d;
 	(*src_a).getL(a); ++src_a;
@@ -341,9 +381,36 @@ struct ddt_scale_template
 	  dir_map[y][x] = '\\';
 	else
 	  dir_map[y][x] = '/';
-      }
-      ++src_a; ++src_b; ++src_c; ++src_d;
+	}
     }
+    
+    if (extended)
+      {
+	char dir_map2 [image.h - 1][image.w - 1];
+	
+	for (int y = 1; y < image.h-2; ++y) {
+	  for (int x = 1; x < image.w-2; ++x)
+	    {
+	      uint8_t n1 = 0, n2 = 0;
+	      for (int i = 0; i < 3; ++i) {
+		for (int j = 0; j < 3; ++j) {
+		  n1 += dir_map[y+i][x+j] == '/';
+		  n2 += dir_map[y+i][x+j] == '\\';
+		}
+	      }
+	      if (n1 >= 6)
+		dir_map2[y][x] = '/';
+	      else if (n2 >= 6)
+		dir_map2[y][x] = '\\';
+	      else 
+		dir_map2[y][x] = dir_map[y][x];
+	    }
+	}
+
+	for (int y = 1; y < image.h-2; ++y)
+	  for (int x = 1; x < image.w-2; ++x)
+	    dir_map[y][x] = dir_map2[y][x];
+      }
     
     if (false)
       {
@@ -373,82 +440,67 @@ struct ddt_scale_template
     T dst(new_image);
     T src(image);
     for (int y = 0; y < new_image.h; ++y) {
-      const double by = (-1.0 + image.h) * y / new_image.h;
-      const int sy = (int)floor(by);
-      const int ydist = (int)((by - sy) * 256);
+      const float by = (float)y / (new_image.h - 1) * (image.h - 1);
+      const int sy = std::min((int)floor(by), image.h - 2);
+      const float ydist = by - sy;
       
       for (int x = 0; x < new_image.w; ++x) {
-	const double bx = (-1.0+image.w) * x / new_image.w;
-	const int sx = (int)floor(bx);
-	const int xdist = (int)((bx - sx) * 256);
+	const float bx = (float)x / (new_image.w - 1) * (image.w - 1);
+	const int sx = std::min((int)floor(bx), image.w - 2);
+	const float xdist = bx - sx;
 	
-	/*
-	  std::cout << "bx: " << bx << ", by: " << by
-	  << ", x: " << x << ", y: " << y
-	  << ", sx: " << sx << ", sy: " << sy << std::endl;
-	*/
+	if (false)
+	  std::cout << "x: " << x << ", y: " << y << " <- "
+		    << "bx: " << bx << ", by: " << by
+		    << ", sx: " << sx << ", sy: " << sy << " dist: " << xdist <<", " << ydist << std::endl;
 	
 	typename T::accu v;
+	const typename T::accu a = *src.at(sx, sy);
+	const typename T::accu b = *src.at(sx, sy + 1);
+	const typename T::accu c = *src.at(sx + 1, sy + 1);
+	const typename T::accu d = *src.at(sx + 1, sy);
 	
 	// which triangle does the point fall into?
-	if (dir_map[sy][sx] == '/') {
-	  const typename T::accu b = *src.at(sx, sy + 1);
-	  const typename T::accu d = *src.at(sx + 1, sy);
-	  
-	  if (xdist <= 256 - ydist) // left side triangle
-	    {
-	      const typename T::accu a = *src.at(sx, sy);
-	      // std::cout << "/-left" << std::endl;
-	      v =  a       * (256 - xdist) * (256 - ydist);
-	      v += b       * (256 - xdist) * ydist;
-	      v += d       * xdist         * (256 - ydist);
-	      v += (b+d)/2 * xdist         * ydist;
-	    }
-	  else // right side triangle
-	    {
-	      const typename T::accu c = *src.at(sx + 1, sy + 1);
-	      //std::cout << "/-right" << std::endl;
-	      v =  b       * (256 - xdist) * ydist;
-	      v += c       * xdist         * ydist;
-	      v += d       * xdist         * (256 - ydist);
-	      v += (b+d)/2 * (256 - xdist) * (256 - ydist);
-	    }
+	if (dir_map[sy][sx] == '\\') {
+	  v = interp(xdist, ydist, a, b, c, d);
 	}
-	else {
-	  const typename T::accu a = *src.at(sx, sy);
-	  const typename T::accu c = *src.at(sx + 1, sy + 1);
-	  if (xdist <= ydist) // left side triangle
-	    {
-	      const typename T::accu b = *src.at(sx, sy + 1);
-	      //std::cout << "\\-left" << std::endl;
-	      v =  a       * (256 - xdist) * (256 - ydist);
-	      v += b       * (256 - xdist) * ydist;
-	      v += c       * xdist         * ydist;
-	      v += (a+c)/2 * xdist         * (256 - ydist);
-	    }
-	  else // right side triangle
-	    {
-	      const typename T::accu d = *src.at(sx + 1, sy);
-	      //std::cout << "\\-right" << std::endl;
-	      v =  a       * (256 - xdist) * (256 - ydist);
-	      v += c       * xdist         * ydist;
-	      v += d       * xdist         * (256 - ydist);
-	      v += (a+c)/2 * (256 - xdist) * ydist;
-	    }
+	else { // '/'
+	  // virtually rotate triangles by 90
+	  v = interp(ydist, 1. - xdist, d, a, b, c);
 	}
-	v /= (256 * 256);
+	
 	dst.set(v);
 	++dst;
+      }
+    }
+
+    // syntetic test
+    if (false) {
+      dst.at(0, 0);
+      for (int y = 0; y < new_image.h; ++y) {
+	for (int x = 0; x < new_image.w; ++x) {
+	  typename T::accu v, a, b, c, d;
+	  a.setRGB(0, 0, 0);
+	  b.setRGB(33, 33, 33);
+	  c.setRGB(255, 255, 255);
+	  d.setRGB(128, 128, 128);
+	  
+	  v = interp(float(x) / new_image.w, (float)y / new_image.h, a, b, c, d);
+	  //v = interp((float)y / new_image.h, 1. - float(x) / new_image.w, d, a, b, c);
+	  
+	  dst.set(v);
+	  ++dst;
+	}
       }
     }
   }
 };
   
-void ddt_scale (Image& image, double scalex, double scaley)
+void ddt_scale (Image& image, double scalex, double scaley, bool extended)
 {
   if (scalex == 1.0 && scaley == 1.0)
     return;
-  codegen<ddt_scale_template> (image, scalex, scaley);
+  codegen<ddt_scale_template> (image, scalex, scaley, extended);
 }
 
 #endif

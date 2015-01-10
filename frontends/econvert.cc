@@ -1,6 +1,6 @@
 /*
  * The ExactImage library's convert compatible command line frontend.
- * Copyright (C) 2005 - 2011 René Rebe, ExactCODE GmbH
+ * Copyright (C) 2005 - 2014 René Rebe, ExactCODE GmbH
  * Copyright (C) 2005, 2008 Archivista GmbH
  * 
  * This program is free software; you can redistribute it and/or modify
@@ -432,32 +432,14 @@ bool convert_convolve (const Argument<double>& arg)
 
 bool convert_dither_floyd_steinberg (const Argument<int>& arg)
 {
-  bool ret = true;
-  for (images_iterator it = images.begin(); it != images.end(); ++it)
-    {
-      if ((*it)->bps != 8) {
-	std::cerr << "Can only dither 8 bit data right now." << std::endl;
-	ret = false;
-      }
-      else
-	FloydSteinberg((*it)->getRawData(), (*it)->w, (*it)->h, arg.Get(), (*it)->spp);
-    }
-  return ret;
+  FOR_ALL_IMAGES(FloydSteinberg, arg.Get());
+  return true; 
 }
 
 bool convert_dither_riemersma (const Argument<int>& arg)
 {
-  bool ret = true;
-  for (images_iterator it = images.begin(); it != images.end(); ++it)
-    {
-      if ((*it)->bps != 8) {
-	std::cerr << "Can only dither 8 bit data right now." << std::endl;
-	ret = false;
-      }
-      else
-	Riemersma ((*it)->getRawData(), (*it)->w, (*it)->h, arg.Get(), (*it)->spp);
-    }
-  return ret;
+  FOR_ALL_IMAGES(Riemersma, arg.Get());
+  return true;
 }
 
 bool convert_edge (const Argument<bool>& arg)
@@ -498,15 +480,15 @@ bool convert_size (const Argument<std::string>& arg)
     {
       // this is mostly used to set the size for raw data loads
       // so we need to have at least one (empty) image
-      if (images.empty())
-	images.push_back(new Image);
+      if (images.empty()) {
+	Image* image = new Image;
+	image->spp = image->bps = 1;
+	images.push_back(image);
+      }
       
-      for (images_iterator it = images.begin(); it != images.end(); ++it)
-	{
-	  (*it)->w = w;
-	  (*it)->h = h;
-	  (*it)->setRawData(0);
-	}
+      for (images_iterator it = images.begin(); it != images.end(); ++it) {
+	(*it)->resize(w, h);
+      }
       
       return true;
     }
@@ -668,9 +650,9 @@ bool convert_foreground (const Argument<std::string>& arg)
 
 bool convert_line (const Argument<std::string>& arg)
 {
-  unsigned int x1, y1, x2, y2;
+  float x1, y1, x2, y2;
   
-  if (sscanf(arg.Get().c_str(), "%d,%d,%d,%d", &x1, &y1, &x2, &y2) == 4)
+  if (sscanf(arg.Get().c_str(), "%f,%f,%f,%f", &x1, &y1, &x2, &y2) == 4)
     {
       Path path;
       path.moveTo (x1, y1);
@@ -1075,7 +1057,7 @@ int main (int argc, char* argv[])
   if (argc == 1 || arg_help.Get() == true)
     {
       std::cerr << "ExactImage converter, version " VERSION << std::endl
-		<< "Copyright (C) 2005 - 2011 René Rebe, ExactCODE" << std::endl
+		<< "Copyright (C) 2005 - 2014 René Rebe, ExactCODE" << std::endl
 		<< "Copyright (C) 2005, 2008 Archivista" << std::endl
 		<< "Usage:" << std::endl;
       

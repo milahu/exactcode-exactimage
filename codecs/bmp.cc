@@ -1,6 +1,6 @@
 /*
  * C++ BMP library.
- * Copyright (C) 2006 - 2012 René Rebe, ExactCODE GmbH Germany
+ * Copyright (C) 2006 - 2015 René Rebe, ExactCODE GmbH Germany
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -58,7 +58,7 @@ enum BMPType
     BMPT_WIN4,      /* BMP used in Windows 3.0/NT 3.51/95 */
     BMPT_WIN5,      /* BMP used in Windows NT 4.0/98/Me/2000/XP */
     BMPT_OS21,      /* BMP used in OS/2 PM 1.x */
-    BMPT_OS22       /* BMP used in OS/2 PM 2.x */
+    BMPT_OS22,      /* BMP used in OS/2 PM 2.x */
   };
 
 /*
@@ -84,16 +84,21 @@ enum BMPType
 
 enum BMPComprMethod
   {
-    BMPC_RGB = 0L,          /* Uncompressed */
-    BMPC_RLE8 = 1L,         /* RLE for 8 bpp images */
-    BMPC_RLE4 = 2L,         /* RLE for 4 bpp images */
-    BMPC_BITFIELDS = 3L,    /* Bitmap is not compressed and the colour table
+    BMPC_RGB = 0,          /* Uncompressed */
+    BMPC_RLE8 = 1,         /* RLE for 8 bpp images */
+    BMPC_RLE4 = 2,         /* RLE for 4 bpp images */
+    BMPC_BITFIELDS = 3,    /* Bitmap is not compressed and the colour table
 			     * consists of three DWORD color masks that specify
 			     * the red, green, and blue components of each
 			     * pixel. This is valid when used with
 			     * 16- and 32-bpp bitmaps. */
-    BMPC_JPEG = 4L,         /* Indicates that the image is a JPEG image. */
-    BMPC_PNG = 5L           /* Indicates that the image is a PNG image. */
+    BMPC_JPEG = 4,         /* Indicates that the image is a JPEG image. */
+    BMPC_PNG = 5,           /* Indicates that the image is a PNG image. */
+    BMPC_ALPHABITFIELDS = 6,
+    BMPC_CMYK = 11,
+    BMPC_CMYKRLE = 12,
+    BMPC_CMYRTLE = 13,
+    
   };
 
 enum BMPLCSType                 /* Type of logical color space. */
@@ -102,7 +107,7 @@ enum BMPLCSType                 /* Type of logical color space. */
 				 * gamma values are given in the appropriate
 				 * fields. */
     BMPLT_DEVICE_RGB = 1,
-    BMPLT_DEVICE_CMYK = 2
+    BMPLT_DEVICE_CMYK = 2,
   };
 
 #ifdef _MSC_VER
@@ -200,10 +205,12 @@ __attribute__((packed))
 /*
  * Info header size in bytes:
  */
-static const unsigned int BIH_WIN4SIZE = 40; /* for BMPT_WIN4 */
-static const unsigned int BIH_WIN5SIZE = 57; /* for BMPT_WIN5 */
 static const unsigned int BIH_OS21SIZE = 12; /* for BMPT_OS21 */
 static const unsigned int BIH_OS22SIZE = 64; /* for BMPT_OS22 */
+static const unsigned int BIH_WIN4SIZE = 40; /* for BMPT_WIN4 */
+static const unsigned int BIH_WIN5SIZE = 56; /* for BMPT_WIN5 */
+static const unsigned int BIH_V4 = 108;
+static const unsigned int BIH_V5 = 124;
 
 /*
  * We will use plain byte array instead of this structure, but declaration
@@ -227,7 +234,8 @@ struct BMPColorEntry
  */
 static void rearrangePixels(uint8_t* buf, uint32_t width, uint32_t bit_count)
 {
-  char tmp;
+  uint16_t tmp;
+  uint16_t* buf16 = (uint16_t*)buf;
   
   switch (bit_count) {
     
@@ -241,7 +249,15 @@ static void rearrangePixels(uint8_t* buf, uint32_t width, uint32_t bit_count)
       *(buf + 2) = tmp;
     }
     break;
-  
+
+  case 48:
+    for (uint32_t i = 0; i < width; i++, buf16 += 3) {
+      tmp = *buf16;
+      *buf16 = *(buf16 + 2);
+      *(buf16 + 2) = tmp;
+    }
+    break;
+
   case 32:
     {
       uint8_t* buf1 = buf;
@@ -287,7 +303,7 @@ int BMPCodec::readImageWithoutFileHeader (std::istream* stream, Image& image, co
 {
   BMPFileHeader* file_hdr = _file_hdr;
   BMPFileHeader file_header; // only used if no file_hdr is supplied
-  BMPInfoHeader info_hdr;
+  BMPInfoHeader info_hdr = {};
   enum BMPType bmp_type;
   int offset = file_hdr ? sizeof(*file_hdr) : 0;
 
@@ -314,14 +330,18 @@ int BMPCodec::readImageWithoutFileHeader (std::istream* stream, Image& image, co
   
   if (info_hdr.iSize == BIH_WIN4SIZE)
     bmp_type = BMPT_WIN4;
+  else if (info_hdr.iSize == BIH_WIN5SIZE)
+    bmp_type = BMPT_WIN5;
   else if (info_hdr.iSize == BIH_OS21SIZE)
     bmp_type = BMPT_OS21;
   else if (info_hdr.iSize == BIH_OS22SIZE || info_hdr.iSize == 16)
     bmp_type = BMPT_OS22;
-  else
+  else {
     bmp_type = BMPT_WIN5;
-  
-  if (bmp_type == BMPT_WIN4 || bmp_type == BMPT_WIN5 ||
+    std::cerr << "Unknown header size: " << info_hdr.iSize << std::endl;
+  }
+
+if (bmp_type == BMPT_WIN4 || bmp_type == BMPT_WIN5 ||
       bmp_type == BMPT_OS22) {
     stream->read((char*)&info_hdr.iWidth, 4);
     stream->read((char*)&info_hdr.iHeight, 4);
@@ -339,8 +359,8 @@ int BMPCodec::readImageWithoutFileHeader (std::istream* stream, Image& image, co
     stream->read((char*)&info_hdr.iAlphaMask, 4);
     
     n_clr_elems = 4;
-    image.setResolution((2.54 * info_hdr.iXPelsPerMeter + .05) / 100,
-                        (2.54 * info_hdr.iYPelsPerMeter + .05) / 100);
+    image.setResolution((2.54 * info_hdr.iXPelsPerMeter) / 100 + .5,
+                        (2.54 * info_hdr.iYPelsPerMeter) / 100 + .5);
   }
   
   if (bmp_type == BMPT_OS22) {
@@ -353,7 +373,6 @@ int BMPCodec::readImageWithoutFileHeader (std::istream* stream, Image& image, co
 
   if (bmp_type == BMPT_OS21) {
     int16_t  iShort;
-    
     stream->read ((char*)&iShort, 2);
     info_hdr.iWidth = iShort;
     stream->read ((char*)&iShort, 2);
@@ -374,6 +393,7 @@ int BMPCodec::readImageWithoutFileHeader (std::istream* stream, Image& image, co
   case 16:
   case 24:
   case 32:
+  case 48:
     break;
   default:
     std::cerr << "BMPCodec:: Cannot read " << info_hdr.iBitCount
@@ -435,7 +455,12 @@ int BMPCodec::readImageWithoutFileHeader (std::istream* stream, Image& image, co
       image.spp = 3;
       image.bps = 8;
       break;
-    
+
+    case 48:
+      image.spp = 3;
+      image.bps = 16;
+      break;
+
     default:
       break;
     }
@@ -483,10 +508,6 @@ int BMPCodec::readImageWithoutFileHeader (std::istream* stream, Image& image, co
 	goto bad1;
       }
       
-      const int r_shift = last_bit_set (info_hdr.iRedMask) - 7;
-      const int g_shift = last_bit_set (info_hdr.iGreenMask) - 7;
-      const int b_shift = last_bit_set (info_hdr.iBlueMask) - 7;
-      
       for (uint32_t row = 0; row < (uint32_t)image.h; ++row)
       {
 	std::istream::pos_type offset = file_hdr->iOffBits + row * file_stride;
@@ -496,16 +517,21 @@ int BMPCodec::readImageWithoutFileHeader (std::istream* stream, Image& image, co
 	  std::cerr << "scanline " << row << " Seek error: " << stream->tellg() << " vs " << offset << std::endl;
 	}
 	
-	if (stream->read ((char*)row_data, file_stride) < 0) {
-	  std::cerr << "scanline " << row << ": Read error\n";
-	}
-	
-	// convert to RGB
-	uint8_t* rgb_ptr = data + stride * (info_hdr.iHeight < 0 ? row : image.h - row - 1);
+	stream->read((char*)row_data, file_stride);
+	if (!stream->good()) {
+	  std::cerr << "bmp read error: scanline " << row << "\n";
+	} else {
+	  // convert to RGB
+	  uint8_t* rgb_ptr = data + stride * (info_hdr.iHeight < 0 ? row : image.h - row - 1);
 
-	if (info_hdr.iCompression == BMPC_BITFIELDS)
+	  if (info_hdr.iCompression == BMPC_BITFIELDS)
 	  {
 	    uint8_t* bf_ptr = row_data;
+
+	    const int r_shift = last_bit_set (info_hdr.iRedMask) - 7;
+	    const int g_shift = last_bit_set (info_hdr.iGreenMask) - 7;
+	    const int b_shift = last_bit_set (info_hdr.iBlueMask) - 7;
+	    const int a_shift = last_bit_set (info_hdr.iAlphaMask) - 7;
 	    
 	    for (int i = 0; i < image.w; ++i, rgb_ptr += 3)
 	      {
@@ -525,11 +551,15 @@ int BMPCodec::readImageWithoutFileHeader (std::istream* stream, Image& image, co
 		  rgb_ptr[2] = (val & info_hdr.iBlueMask) >> b_shift;
 		else
 		  rgb_ptr[2] = (val & info_hdr.iBlueMask) << -b_shift;
+		/*if (a_shift > 0)
+		  rgb_ptr[3] = (val & info_hdr.iAlphaMask) >> a_shift;
+		else
+		rgb_ptr[3] = (val & info_hdr.iAlphaMask) << -a_shift;*/
 	      }
+	  } else {
+	    rearrangePixels (row_data, image.w, info_hdr.iBitCount);
+	    memcpy (rgb_ptr, row_data, stride);
 	  }
-	else {
-	  rearrangePixels (row_data, image.w, info_hdr.iBitCount);
-	  memcpy (rgb_ptr, row_data, stride);
 	}
       }
       free(row_data);
@@ -643,7 +673,7 @@ int BMPCodec::readImageWithoutFileHeader (std::istream* stream, Image& image, co
     break;
   } /* switch */
   
-  // convert to RGB color-space - we do not handle palete images internally
+  // convert to RGB color-space - we do not handle palette images internally
   
   // no color table anyway or RGB* ?
   if (clr_tbl && image.spp < 3)
@@ -682,19 +712,18 @@ int BMPCodec::readImageWithoutFileHeader (std::istream* stream, Image& image, co
 bool BMPCodec::writeImage (std::ostream* stream, Image& image, int quality,
 			   const std::string& compress)
 {
-  if (image.bps > 8 || image.bps == 2 || image.spp > 3) {
+  const int hdr_size = image.spp == 4 ? BIH_WIN5SIZE : BIH_WIN4SIZE;
+  const unsigned stride = image.stride();
+  const int n_clr_elems = 4; // we write "modern" formats, not the vintage OS/2 flavour
+  
+  if (image.bps > 16 || image.bps == 2 || image.spp > 4) {
     std::cerr << "BMPCodec: " << image.bps << " bits and "
 	      << image.spp << " samples not supported." << std::endl;
     return false;
   }
   
-  const int n_clr_elems = 4; // we write "modern" formats, not the first OS2 flavours
-  
   BMPFileHeader file_hdr;
   BMPInfoHeader info_hdr;
-  
-  int hdr_size = BIH_WIN4SIZE;
-  int stride = image.stride ();
   
   memset (&file_hdr, 0, sizeof (file_hdr));
   memset (&info_hdr, 0, sizeof (info_hdr));
@@ -713,8 +742,8 @@ bool BMPCodec::writeImage (std::ostream* stream, Image& image, int quality,
   info_hdr.iBitCount = image.spp * image.bps;
   info_hdr.iCompression = BMPC_RGB;
   info_hdr.iSizeImage  = image.stride()*image.h; // TODO: compressed size
-  info_hdr.iXPelsPerMeter = (int32_t) (image.resolutionX() * 100 / 2.54);
-  info_hdr.iYPelsPerMeter = (int32_t) (image.resolutionY() * 100 / 2.54);
+  info_hdr.iXPelsPerMeter = (int32_t) (100. * image.resolutionX() / 2.54 + .5);
+  info_hdr.iYPelsPerMeter = (int32_t) (100. * image.resolutionY() / 2.54 + .5);
   info_hdr.iClrUsed = image.spp == 1 ? 1 << image.bps : 0;
   info_hdr.iClrImportant = 0;
   info_hdr.iRedMask = 0;

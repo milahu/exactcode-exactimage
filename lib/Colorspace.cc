@@ -1,6 +1,6 @@
 /*
  * Colorspace conversions.
- * Copyright (C) 2006 - 2013 René Rebe, ExactCOD GmbH Germany
+ * Copyright (C) 2006 - 2015 René Rebe, ExactCOD GmbH Germany
  * Copyright (C) 2007 Susanne Klaus, ExactCODE
  *
  * This program is free software; you can redistribute it and/or modify
@@ -30,12 +30,52 @@
 #include "Endianess.hh"
 
 template <typename T>
+struct histogram_template
+{
+  std::vector<std::vector<unsigned int> > operator() (Image& image, int bins = 256)
+  {
+    std::vector<std::vector<unsigned int> > hist;
+    hist.resize(image.spp);
+
+    typename T::accu a;
+    
+      for (int i = 0; i < image.spp; ++i)
+	  hist[i].resize(bins, 0);
+      
+      typename T::accu one = T::accu::one();
+
+      T it (image);
+      for (int y = 0; y < image.h; ++y) {
+	for (int x = 0; x < image.w; ++x, ++it)
+	  {
+	    a = *it;
+            for (int i = 0; i < image.spp; ++i) {
+		typename T::accu::vtype v = a.v[i];
+    		int j = (int)(v * (bins-1) / one.v[i]);
+		if (j < 0) j = 0;
+		else if (j >= bins) j = bins - 1;
+		hist[i][j]++;
+	    }
+	  }
+      }
+
+      return hist;
+    }
+};
+
+std::vector<std::vector<unsigned int> > histogram(Image& image, int bins)
+{
+    return codegen_return<std::vector<std::vector<unsigned int> >,
+	histogram_template> (image, bins);
+}
+
+template <typename T>
 struct normalize_template
 {
   void operator() (Image& image, uint8_t l, uint8_t h)
   {
     typename T::accu a;
-    typename T::accu::vtype black, white;
+    typename T::accu::vtype black(0), white(0);
     
     // darkest 1%, lightest .5%
     const int white_point = image.w * image.h / 100;
@@ -116,52 +156,100 @@ void normalize (Image& image, uint8_t l, uint8_t h)
 
 void colorspace_rgba8_to_rgb8 (Image& image)
 {
-  uint8_t* output = image.getRawData();
-  for (uint8_t* it = image.getRawData(); it < image.getRawData() + image.w*image.h*image.spp;)
+  unsigned ostride = image.stride();
+  image.spp = 3; image.rowstride = 0;
+  
+  for (int y = 0; y < image.h; ++y)
+  {
+    uint8_t* output = image.getRawData() + y * image.stride();
+    uint8_t* it = image.getRawData() + y * ostride;
+    for (int x = 0; x < image.w; ++x)
     {
       *output++ = *it++;
       *output++ = *it++;
       *output++ = *it++;
       it++; // skip over a
     }
-  image.spp = 3; // converted data right now
+  }
+
   image.resize(image.w, image.h); // realloc
 }
 
 void colorspace_argb8_to_rgb8 (Image& image)
 {
-  uint8_t* output = image.getRawData();
-  for (uint8_t* it = image.getRawData(); it < image.getRawData() + image.w*image.h*image.spp;)
+  unsigned ostride = image.stride();
+  image.spp = 3; image.rowstride = 0;
+  
+  for (int y = 0; y < image.h; ++y)
+  {
+    uint8_t* output = image.getRawData() + y * image.stride();
+    uint8_t* it = image.getRawData() + y * ostride;
+    for (int x = 0; x < image.w; ++x)
     {
       it++; // skip over a
       *output++ = *it++;
       *output++ = *it++;
       *output++ = *it++;
     }
-  image.spp = 3; // converted data right now
+  }
+
   image.resize(image.w, image.h); // realloc
 }
 
-void colorspace_rgb8_to_gray8 (Image& image, const int bytes)
+void colorspace_cmyk_to_rgb8 (Image& image)
 {
-  uint8_t* output = image.getRawData();
-  for (uint8_t* it = image.getRawData(); it < image.getRawData() + image.stride() * image.h; it += bytes)
+  unsigned ostride = image.stride();
+  image.spp = 3; image.rowstride = 0;
+
+  for (int y = 0; y < image.h; ++y)
+  {
+    uint8_t* output = image.getRawData() + y * image.stride();
+    uint8_t* it = image.getRawData() + y * ostride;
+    for (int x = 0; x < image.w; ++x)
+    {
+      uint8_t c = it[0], m = it[1], y = it[2], k = it[3]; 
+      *output++ = 0xff - std::min(c+k, 0xff); // ((0xff-c)*(0xff-k)) >> 8;
+      *output++ = 0xff - std::min(m+k, 0xff); // ((0xff-m)*(0xff-k)) >> 8;
+      *output++ = 0xff - std::min(y+k, 0xff); // ((0xff-y)*(0xff-k)) >> 8;
+    }
+  }
+
+  image.resize(image.w, image.h); // realloc
+}
+
+void colorspace_rgb8_to_gray8 (Image& image, const int bytes, const int wR, const int wG, const int wB)
+{
+  unsigned ostride = image.stride();
+  image.spp = 1; image.rowstride = 0;
+  
+  const int sum = wR + wG + wB;
+  for (int y = 0; y < image.h; ++y)
+  {
+    uint8_t* output = image.getRawData() + y * image.stride();
+    uint8_t* it = image.getRawData() + y * ostride;
+    for (int x = 0; x < image.w; ++x)
     {
       // R G B order and associated weighting
-      int c = (int)it[0] * 28;
-      c += (int)it[1] * 59;
-      c += (int)it[2] * 11;
-      *output++ = (uint8_t)(c / 100);
+      int c  = (int)*it++ * wR;
+      c += (int)*it++ * wG;
+      c += (int)*it++ * wB;
+      *output++ = (uint8_t)(c / sum);
     }
-  image.spp = 1; // converted data right now
+  }
+  
   image.resize(image.w, image.h); // realloc
 }
 
 void colorspace_rgb16_to_gray16 (Image& image)
 {
-  uint16_t* output = (uint16_t*)image.getRawData();
-  for (uint16_t* it = output;
-       it < (uint16_t*)(image.getRawData() + image.stride() * image.h);)
+  unsigned ostride = image.stride();
+  image.spp = 1; image.rowstride = 0;
+
+  for (int y = 0; y < image.h; ++y)
+  {
+    uint16_t* output = (uint16_t*)(image.getRawData() + y * image.stride());
+    uint16_t* it = (uint16_t*)image.getRawData() + y * ostride;
+    for (int x = 0; x < image.w; ++x)
     {
       // R G B order and associated weighting
       int c = (int)*it++ * 28;
@@ -170,13 +258,14 @@ void colorspace_rgb16_to_gray16 (Image& image)
       
       *output++ = (uint16_t)(c / 100);
     }
-  image.spp = 1; // converted data right now
-  image.resize(image.w, image.h); // realloc
+  }
+  
+  image.resize(image.w, image.h, image.stride()); // realloc
 }
 
 void colorspace_rgb8_to_rgb8a (Image& image, uint8_t alpha)
 {
-  image.setRawDataWithoutDelete	((uint8_t*)realloc(image.getRawData(),
+  image.setRawDataWithoutDelete ((uint8_t*)realloc(image.getRawData(),
 						   image.w * 4 * image.h));
   image.setSamplesPerPixel(4);
   
@@ -193,9 +282,13 @@ void colorspace_rgb8_to_rgb8a (Image& image, uint8_t alpha)
 
 void colorspace_gray8_threshold (Image& image, uint8_t threshold)
 {
-  for (uint8_t* it = image.getRawData(); it < image.getRawDataEnd(); ++it)
-    *it = *it > threshold ? 0xFF : 0x00;
-  
+   for (int y = 0; y < image.h; ++y)
+  {
+    uint8_t* it = image.getRawData() + y * image.stride();
+    for (int x = 0; x < image.w; ++x)
+     *it = *it > threshold ? 0xFF : 0x00;
+  }
+
   image.setRawData();
 }
 
@@ -204,14 +297,15 @@ void colorspace_gray8_denoise_neighbours (Image &image, bool gross)
   if (image.bps != 8 || image.spp != 1)
     return;
   
-  uint8_t* it = image.getRawData();
-  uint8_t* ndata = (uint8_t*)malloc(image.stride() * image.h);
-  uint8_t* it2 = ndata;
+  unsigned stride = image.stride();
+  uint8_t* data = image.getRawData();
+  uint8_t* ndata = (uint8_t*)malloc(stride * image.h);
   
   struct compare_and_set
   {
     const Image& image;
-    const long stride;
+    const int stride;
+    
     compare_and_set (const Image& _image)
       : image(_image), stride (image.stride())
     {
@@ -273,6 +367,9 @@ void colorspace_gray8_denoise_neighbours (Image &image, bool gross)
   
   for (int y = 0; y < image.h; ++y)
     {
+      uint8_t* it = data + y * stride;
+      uint8_t* it2 = ndata + y * stride;
+	  
       // optimize conditionals away for the inner area
       if (y > 0 && y < image.h-1)
 	{
@@ -291,14 +388,17 @@ void colorspace_gray8_denoise_neighbours (Image &image, bool gross)
 
 void colorspace_gray8_to_gray1 (Image& image, uint8_t threshold)
 {
-  uint8_t *output = image.getRawData();
-  uint8_t *input = image.getRawData();
-  
+  unsigned ostride = image.stride();
+  image.bps = 1; image.rowstride = 0;
+
   for (int row = 0; row < image.h; row++)
     {
+      uint8_t *output = image.getRawData() + row * image.stride();
+      uint8_t *input = image.getRawData() + row * ostride;
+
       uint8_t z = 0;
       int x = 0;
-      for (; x < image.w; x++)
+      for (; x < image.w; ++x)
 	{
 	  z <<= 1;
 	  if (*input++ > threshold)
@@ -317,17 +417,20 @@ void colorspace_gray8_to_gray1 (Image& image, uint8_t threshold)
 	  *output++ = z;
 	}
     }
-  image.bps = 1;
+  
   image.resize(image.w, image.h); // realloc
 }
 
 void colorspace_gray8_to_gray4 (Image& image)
 {
-  uint8_t *output = image.getRawData();
-  uint8_t *input = image.getRawData();
+  unsigned ostride = image.stride();
+  image.bps = 4; image.rowstride = 0;
   
   for (int row = 0; row < image.h; row++)
     {
+      uint8_t *output = image.getRawData() + row * image.stride();
+      uint8_t *input = image.getRawData() + row * ostride;
+  
       uint8_t z = 0;
       int x = 0;
       for (; x < image.w; x++)
@@ -348,16 +451,20 @@ void colorspace_gray8_to_gray4 (Image& image)
 	  *output++ = z;
 	}
     }
-  image.bps = 4;
+  
   image.resize(image.w, image.h); // realloc
 }
+
 void colorspace_gray8_to_gray2 (Image& image)
 {
-  uint8_t *output = image.getRawData();
-  uint8_t *input = image.getRawData();
+  unsigned ostride = image.stride();
+  image.bps = 2; image.rowstride = 0;
   
   for (int row = 0; row < image.h; ++row)
     {
+      uint8_t *output = image.getRawData() + row * image.stride();
+      uint8_t *input = image.getRawData() + row * ostride;
+
       uint8_t z = 0;
       int x = 0;
       for (; x < image.w; x++)
@@ -378,32 +485,40 @@ void colorspace_gray8_to_gray2 (Image& image)
 	  *output++ = z;
 	}
     }
-  image.bps = 2;
+  
   image.resize(image.w, image.h); // realloc
 }
 
 void colorspace_gray8_to_rgb8 (Image& image)
 {
-  uint8_t* data = (uint8_t*)malloc (image.w*image.h*3);
-  uint8_t* output = data;
-  for (uint8_t* it = image.getRawData ();
-       it < image.getRawData() + image.w*image.h*image.spp; ++it)
+  const int stride = image.stride();
+  const int nstride = image.w * 3;
+  image.setRawDataWithoutDelete((uint8_t*)realloc(image.getRawData(),
+						  std::max(stride, nstride) * image.h));
+  uint8_t* data = image.getRawData();
+  uint8_t* output = data + image.h * nstride - 1;
+  for (int y = image.h - 1; y >= 0; --y)
     {
-      *output++ = *it;
-      *output++ = *it;
-      *output++ = *it;
+      uint8_t* it = data + y * stride;
+      for (int x = image.w - 1; x >= 0; --x)
+	{
+	  *output-- = it[x];
+	  *output-- = it[x];
+	  *output-- = it[x];
+	}
     }
-  image.spp = 3; // converted data right now
-  image.setRawData(data);
+  
+  image.spp = 3;
+  image.resize(image.w, image.h); // realloc
 }
 
 void colorspace_grayX_to_gray8 (Image& image)
 {
   uint8_t* old_data = image.getRawData();
-  int old_stride = image.stride();
+  unsigned old_stride = image.stride();
   
   const int bps = image.bps;
-  image.bps = 8;
+  image.bps = 8; image.rowstride = 0;
   image.setRawDataWithoutDelete ((uint8_t*)malloc(image.h * image.stride()));
   uint8_t* output = image.getRawData();
   
@@ -422,8 +537,7 @@ void colorspace_grayX_to_gray8 (Image& image)
   for (int row = 0; row < image.h; ++row)
     {
       uint8_t* input = old_data + row * old_stride;
-      uint8_t z = 0;
-      unsigned int bits = 0;
+      uint8_t z = 0, bits = 0;
       
       for (int x = 0; x < image.w; ++x)
 	{
@@ -494,7 +608,8 @@ void colorspace_gray1_to_gray2 (Image& image)
   int old_stride = image.stride();
   
   image.bps = 2;
-  image.setRawDataWithoutDelete ((uint8_t*) malloc (image.h*image.stride()));
+  image.rowstride = 0;
+  image.setRawDataWithoutDelete ((uint8_t*)malloc(image.h * image.stride()));
   uint8_t* output = image.getRawData();
   
   for (int row = 0; row < image.h; ++row)
@@ -534,7 +649,7 @@ void colorspace_gray1_to_gray4 (Image& image)
   int old_stride = image.stride();
   
   image.bps = 4;
-  image.setRawDataWithoutDelete ((uint8_t*) malloc (image.h*image.stride()));
+  image.setRawDataWithoutDelete ((uint8_t*)malloc(image.h * image.stride()));
   uint8_t* output = image.getRawData();
   
   for (int row = 0; row < image.h; ++row)
@@ -573,38 +688,48 @@ void colorspace_gray1_to_gray4 (Image& image)
 void colorspace_16_to_8 (Image& image)
 {
   uint8_t* output = image.getRawData();
-  for (uint8_t* it = output; it < image.getRawDataEnd(); it += 2)
+  unsigned ostride = image.stride();
+  image.bps = 8; image.rowstride = 0;
+  
+  for (int y = 0; y < image.h; ++y)
     {
-      if (Exact::NativeEndianTraits::IsBigendian)
-	*output++ = it[0];
-      else
-	*output++ = it[1];
+      uint16_t* it = (uint16_t*)(image.getRawData() + y * ostride);
+      for (int x = 0; x < image.stride(); ++x)
+	{
+	  *output++ = it[x] >> 8;
+	}
     }
-  image.bps = 8; // converted 8bit data
+  
   image.resize(image.w, image.h); // realloc
 }
 
 void colorspace_8_to_16 (Image& image)
 {
-  image.setRawDataWithoutDelete	((uint8_t*)realloc(image.getRawData(),
-		    		 image.stride() * 2 * image.h));
-	
-  uint8_t* data = image.getRawData();
-  uint16_t* data16 = (uint16_t*) data;
+  image.setRawDataWithoutDelete((uint8_t*)realloc(image.getRawData(),
+						  image.stride() * 2 * image.h));
   
-  for (signed int i = image.stride() * image.h - 1; i >= 0; --i)
+  uint8_t* data = image.getRawData();
+  unsigned stride = image.stride();
+  for (int y = image.h - 1; y >= 0; --y)
     {
-      data16[i] = data[i] * 0xffff / 255;
+      uint8_t* data8 = data + y * stride;
+      uint16_t* data16 = (uint16_t*)(data + y * stride * 2);
+      
+      for (int x = image.stride() - 1; x >= 0; --x)
+	{
+	  data16[x] = data8[x] * 0xffff / 255;
+	}
     }
   
+  image.rowstride *= 2;
   image.bps = 16; // converted 16bit data
 }
 
 void colorspace_de_palette (Image& image, int table_entries,
-			    uint16_t* rmap, uint16_t* gmap, uint16_t* bmap)
+			    uint16_t* rmap, uint16_t* gmap, uint16_t* bmap, uint16_t* amap)
 {
   // detect 1bps b/w tables
-  if (image.bps == 1 && table_entries >= 2) {
+  if (image.bps == 1 && table_entries >= 2 && !amap) {
     if (rmap[0] == 0 &&
 	gmap[0] == 0 &&
 	bmap[0] == 0 &&
@@ -634,7 +759,7 @@ void colorspace_de_palette (Image& image, int table_entries,
   
   // detect gray tables
   bool is_gray = false;
-  if (table_entries > 1) {
+  if (table_entries > 1 && !amap) {
     bool is_ordered_gray = (image.bps == 8 || image.bps == 4 ||
 			    image.bps == 2) && (1 << image.bps == table_entries);
     is_gray = true;
@@ -664,7 +789,9 @@ void colorspace_de_palette (Image& image, int table_entries,
   }
   
   int new_size = image.w * image.h;
-  if (!is_gray) // RGB
+  if (amap)
+    new_size *= 4; // RGBA, CMYK
+  else if (!is_gray) // RGB
     new_size *= 3;
   
   uint8_t* orig_data = image.getRawData();
@@ -694,6 +821,7 @@ void colorspace_de_palette (Image& image, int table_entries,
 	*dst++ = rmap[z >> bitshift] >> 8;
 	*dst++ = gmap[z >> bitshift] >> 8;
 	*dst++ = bmap[z >> bitshift] >> 8;
+	if (amap) *dst++ = amap[z >> bitshift] >> 8;
       }
 
       z <<= image.bps;
@@ -704,6 +832,8 @@ void colorspace_de_palette (Image& image, int table_entries,
   image.bps = 8;
   if (is_gray)
     image.spp = 1;
+  else if (amap)
+    image.spp = 4;
   else
     image.spp = 3;
 
@@ -767,10 +897,10 @@ bool colorspace_convert(Image& image, int spp, int bps, uint8_t threshold)
     colorspace_grayX_to_gray8 (image);
   
   // upscale to 8 bit even for sub byte gray since we have no inter sub conv., yet
-  if (image.bps < 8 && image.bps > bps)
+  if (image.bps < 8 && image.bps != bps)
     colorspace_grayX_to_gray8 (image);
   
-  if (image.bps == 8 && image.spp == 1 && spp == 3)
+  if (image.bps == 8 && image.spp == 1 && spp >= 3)
     colorspace_gray8_to_rgb8 (image);
 
   if (image.bps == 8 && bps == 16)
@@ -785,6 +915,10 @@ bool colorspace_convert(Image& image, int spp, int bps, uint8_t threshold)
       colorspace_rgb8_to_gray8 (image, 4);
     else
       colorspace_rgba8_to_rgb8 (image);
+  }
+
+  if (image.spp == 3 && spp == 4 && image.bps == 8) { // TODO: might be RGB16
+      colorspace_rgb8_to_rgb8a (image);
   }
   
   if (image.spp == 3 && spp == 1) {
@@ -808,6 +942,10 @@ bool colorspace_convert(Image& image, int spp, int bps, uint8_t threshold)
               << spp << ", bps: " << bps
               << " - now at spp: " << image.spp << ", bps: " << image.bps
               << std::endl;
+    image.spp = spp;
+    image.bps = bps;
+    image.resize(image.w, image.h);
+    
     return false;
   }
   return true;

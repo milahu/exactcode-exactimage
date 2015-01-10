@@ -1,6 +1,6 @@
 /*
+ * Copyright (C) 2009-2014 René Rebe, ExactCODE GmbH
  * Copyright (C) 2008 Valentin Ziegler, ExactCODE GmbH
- * Copyright (C) 2009-2011 René Rebe, ExactCODE GmbH
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -24,6 +24,10 @@ extern "C" {
 #include "lauxlib.h"
 #include "lualib.h"
 }
+
+#ifndef lua_pushglobaltable // Lua 5.1 et al.
+#define lua_pushglobaltable(L) lua_pushvalue(L, LUA_GLOBALSINDEX)
+#endif
 
 #include <string.h>
 #include <string>
@@ -410,8 +414,8 @@ namespace LuaWrapper {
       return getD <T, DefaultInitializer<T> > (ikey);
     }
 
-		template <typename T> T defaultGet(const char* key, T def);
-		template <typename T> T defaultGet(int ikey, T def);
+    template <typename T> T defaultGet(const char* key, T def);
+    template <typename T> T defaultGet(int ikey, T def);
 		
 
     template <typename T> void set(const char* key, T obj);
@@ -438,7 +442,8 @@ namespace LuaWrapper {
 
     virtual bool prepareStack(lua_State* L)
     {
-      lua_getfield(L, LUA_GLOBALSINDEX, name);
+      lua_pushglobaltable(L);
+      lua_getfield(L, -1, name);
       if (!lua_isfunction(L, -1)) {
 	lua_pop(L, 1);
 	return false;
@@ -517,7 +522,9 @@ namespace LuaWrapper {
       my_L = src.my_L;
       addValues = 0;
     }
-
+    
+    virtual ~LuaFunction() {};
+    
     virtual bool prepareStack(lua_State* L)
     {
       if (my_L != L)
@@ -993,7 +1000,6 @@ namespace LuaWrapper {
 
     ExportToLua(lua_State* L, const char* module_name,  const char* function_name)
     {
-      //std::cout << "register " << function_name << std::endl;
       luaL_Reg entry[2] = {{function_name, WRAPPER::Wrapper}, {NULL, NULL}};
       if (WRAPPER::hasmeta) {
 	luaL_getmetatable(L, LuaClass<objectT>::luahandle());
@@ -1018,7 +1024,9 @@ namespace LuaWrapper {
 
     if (module_name) {
       // drop a reference to the metatable into the module table
-      luaL_findtable(L, LUA_GLOBALSINDEX, module_name, 1);
+      lua_pushglobaltable(L);
+      luaL_findtable(L, -1, module_name, 1);
+      lua_remove(L, -2); // globaltable
       lua_pushvalue(L, -2);
       lua_setfield(L, -2, LuaClass<T>::luahandle());
       lua_pop(L, 1);
@@ -1061,7 +1069,9 @@ namespace LuaWrapper {
   template <typename C>
   void RegisterValue(lua_State* L, const char* module_name, const char* name, C value)
   {
-    luaL_findtable(L, LUA_GLOBALSINDEX, module_name, 1);
+    lua_pushglobaltable(L);
+    luaL_findtable(L, -1, module_name, 1);
+    lua_remove(L, -2); // globaltable
     Pack<C>::convert(L, value);
     lua_setfield(L, -2, name);
     lua_pop(L, 1);
@@ -1086,9 +1096,10 @@ namespace LuaWrapper {
 
   inline void insertLoader(lua_State* L, int (*fptr)(lua_State* L))
   {
-    luaL_findtable(L, LUA_GLOBALSINDEX,  "package.loaders", 0);
+    lua_pushglobaltable(L);
+    luaL_findtable(L, -1,  "package.loaders", 0);
     LuaWrapper::LuaTable loaders(L, -1);
-    lua_pop(L, 1);
+    lua_pop(L, 2);
 
     int i = 1;
     while (loaders.exists(i))
