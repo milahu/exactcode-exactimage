@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2009-2014 René Rebe, ExactCODE GmbH
+ * Copyright (C) 2009-2015 René Rebe, ExactCODE GmbH
  * Copyright (C) 2008 Valentin Ziegler, ExactCODE GmbH
  *
  * This program is free software; you can redistribute it and/or modify
@@ -33,6 +33,7 @@ extern "C" {
 #include <string>
 #include <vector>
 #include <algorithm>
+#include <stdexcept>
 
 namespace LuaWrapper {
 

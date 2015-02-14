@@ -1,6 +1,6 @@
 /*
+ * Copyright (C) 2008-2015 René Rebe, ExactCODE GmbH
  * Copyright (C) 2008 Valentin Ziegler, ExactCODE GmbH
- * Copyright (C) 2008-2014 René Rebe, ExactCODE GmbH
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -471,7 +471,12 @@ RET name(Call_1_)(lua_State* L, LuaFunctionBase& f
       a7(Pack<P7>::convert(L, p7);)
       a8(Pack<P8>::convert(L, p8);)
 
-      lua_call(L, N + f.addValues, 1);
+      if (lua_pcall(L, N + f.addValues, 1, 0)) {
+	std::string err = lua_tostring(L, -1);
+	lua_pop(L, 1);
+	throw std::runtime_error(err);
+      }
+	
       RET val = Unpack<RET, DEF>::convert(L, -1);
       lua_pop(L, 1); // pop the returned value
       f.cleanStack(L);
@@ -530,7 +535,12 @@ a1(template <
       a7(Pack<P7>::convert(L, p7);)
       a8(Pack<P8>::convert(L, p8);)
 
-      lua_call(L, N + f.addValues, 0);
+      if (lua_pcall(L, N + f.addValues, 0, 0)) {
+	std::string err = lua_tostring(L, -1);
+	lua_pop(L, 1);
+	throw std::runtime_error(err);
+      }
+      
       f.cleanStack(L);
     }
   }
