@@ -1,6 +1,6 @@
 /*
  * General purpose encoding and decoding.
- * Copyright (C) 2007 - 2014 Rene Rebe, ExactCODE GmbH
+ * Copyright (C) 2007 - 2016 Rene Rebe, ExactCODE GmbH
  * Copyright (c) 2008 Valentin Ziegle, ExactCODE GmbH
  * Copyright (C) 2007 Susanne Klaus, ExactCODE GmbH
  * 
@@ -21,9 +21,11 @@
 #ifndef ENCODINGS_HH
 #define ENCODINGS_HH
 
-#include <inttypes.h>
+#include <stdint.h>
+#include <string.h> // strleN
 #include <vector>
 #include <iostream>
+#include <sstream>
 
 /* 
    All encoding functions have signature 
@@ -178,7 +180,7 @@ bool DecodeZlib(std::ostream& stream,
 		const int windowBits = 15)
 {
   static const unsigned CHUNK = 16 * 1024;
-  static bool trace = false;
+  static const bool trace = false;
   z_stream z;
   char out[CHUNK];
   
@@ -193,7 +195,7 @@ bool DecodeZlib(std::ostream& stream,
   z.next_in = (Bytef*)&data[0];
   z.avail_in = length;
   
-  // decompress until end of file or input data
+  // decompress until end of file
   while (z.avail_in && ret != Z_STREAM_END)
   {
     if (trace)
@@ -226,62 +228,99 @@ bool DecodeZlib(std::ostream& stream,
 
   // clean up and return
   (void)inflateEnd(&z);
-  return true;  
+  return true;
 }
+
+struct ZlibEncoder {
+  static const unsigned CHUNK = 16 * 1024;
+  static const bool trace = false;
+  std::ostream& stream;
+  z_stream z;
+  char out[CHUNK];
+  
+  ZlibEncoder(std::ostream& stream)
+    : stream(stream)
+  {
+    // allocate deflate state
+    z.zalloc = Z_NULL;
+    z.zfree = Z_NULL;
+    z.opaque = Z_NULL;
+  }
+  
+  ~ZlibEncoder() {
+    z.next_in = 0;
+    z.avail_in = 0;
+    
+    int ret;
+    for (;;) {
+      z.next_out = (Bytef*)out;
+      z.avail_out = CHUNK;
+      int ret = deflate(&z, Z_FINISH);
+      const unsigned have = CHUNK - z.avail_out;
+      
+      if (trace)
+	std::cerr << "  finish: " << ret << ", have: " << have
+		  << ", avail_in: " << z.avail_in
+		  << ", avail_out: " << z.avail_out
+		  << ", next_in: " << (void*)z.next_in
+		  << ", next_out: " << (void*)z.next_out
+		  << std::endl;
+      
+      if (have)
+	stream.write(out, have);
+      if (ret == Z_OK && z.avail_out == 0)
+	continue;
+      break;
+    }
+    
+    // clean up and return
+    (void)deflateEnd(&z);
+  }
+  
+  bool init(int level = 9) {
+    int ret = deflateInit(&z, level);
+    return ret == Z_OK;
+  }
+  
+  bool write(const char* data, int length) {
+    // compress until end of file
+    z.next_in = (Bytef*)data;
+    z.avail_in = length;
+    
+    int ret;
+    for (;;) {
+      z.next_out = (Bytef*)out;
+      z.avail_out = CHUNK;
+      ret = deflate(&z, Z_NO_FLUSH);
+      const unsigned have = CHUNK - z.avail_out;
+      
+      if (trace)
+	std::cerr << "  write: " << ret << ", have: " << have
+		  << ", avail_in: " << z.avail_in
+		  << ", avail_out: " << z.avail_out
+		  << ", next_in: " << (void*)z.next_in
+		  << ", next_out: " << (void*)z.next_out
+		  << std::endl;
+      
+      if (have)
+	stream.write(out, have);
+      if (ret == Z_OK && z.avail_out == 0)
+	continue;
+      break;
+    }
+    
+    return ret == Z_OK;
+  }
+};
 
 inline bool EncodeZlib (std::ostream& stream, const char* data,
 			size_t length, int level = 9)
 {
-  static const unsigned CHUNK = 16 * 1024;
-  static const bool trace = false;
-  
-  z_stream z;
-  char out[CHUNK];
-  
-  /* allocate deflate state */
-  z.zalloc = Z_NULL;
-  z.zfree = Z_NULL;
-  z.opaque = Z_NULL;
-  int ret = deflateInit(&z, level);
-  if (ret != Z_OK)
+  ZlibEncoder encoder(stream);
+  if (!encoder.init(level))
     return false;
-  
-  /* compress until end of file */
-  z.next_in = (Bytef*)&data[0];
-  z.avail_in = length;
-
-  int flush = Z_NO_FLUSH;
-  do {
-    if (z.avail_in == 0)
-	flush = Z_FINISH;
-
-    z.next_out = (Bytef*)out;
-    z.avail_out = CHUNK;
-    deflate(&z, flush);
-    const unsigned have = CHUNK - z.avail_out;
-    
-    if (trace)
-    std::cerr << "  ret: " << ret << ", have: " << have
-	      << ", avail_in: " << z.avail_in
-	      << ", avail_out: " << z.avail_out
-	      << ", next_in: " << (void*)z.next_in
-	      << ", next_out: " << (void*)z.next_out
-	      << std::endl;
-
-    if (have) stream.write(out, have);
- 
-    // if there is space in the output buffer start to flush
-    if (z.avail_out)
-	flush = Z_FINISH;
- 
-    if (!stream) {
-	(void)deflateEnd(&z);
-	return false;
-    }
-  } while (z.avail_out < CHUNK);
-
-  // clean up and return
-  (void)deflateEnd(&z);
+  if (!encoder.write(data, length))
+    return false;
   return true;
 }
 
@@ -339,7 +378,7 @@ DecodeUtf8(const char* data, size_t length)
 	    for (n = 0; g & (1<<7); ++n)
 	      g <<= 1;
 	    if (n < 2 || n > 4) {
-	      std::cerr << "invalid utf-8 count: " << n << std::endl;
+	      std::cerr << "invalid utf-8 count: " << n << data << std::endl;
 	    }
 	    
 	    // first is variable
@@ -347,7 +386,7 @@ DecodeUtf8(const char* data, size_t length)
 	    for (--n; n > 0; --n) {
 	      // check the 10 MSB marks for sanity and security
 	      if ((data[i] & 0xC0) != 0x80) {
-		std::cerr << "incorrect utf-8 multi-byte mark" << std::endl;
+		std::cerr << "incorrect utf-8 multi-byte mark: " << data << std::endl;
 	      }
 	      g = (g << 6) | ((data[i++]) & (0xff >> 2));
 	    }
@@ -358,6 +397,45 @@ DecodeUtf8(const char* data, size_t length)
       }
     }
   return store;
+}
+
+static inline std::string utf16toutf8(const wchar_t* str,  int len = -1)
+{
+    std::stringstream s;
+    if (len >= 0) {
+      while (len > 0) {
+	EncodeUtf8(s, *str++); // TODO: surrogate pairs
+	len -= 2;
+      }
+    } else {
+      while (*str)
+	EncodeUtf8(s, *str++); // TODO: surrogate pairs
+    }
+    return s.str();
+}
+
+static inline std::wstring utf8toutf16(const char* str)
+{
+    std::vector<uint32_t> vec = DecodeUtf8(str, strlen(str));
+    std::wstring s;
+
+    for (int i = 0; i < vec.size(); ++i)
+    {
+	// TODO: surrogate pairs
+	s.push_back((wchar_t)vec[i]);
+    }
+
+    return s;
+}
+
+template<typename T>
+static inline void sed(T& source, const T& find, const T& replace)
+{
+    for (typename T::size_type i = 0; (i = source.find(find, i)) != T::npos;)
+    {
+        source.replace(i, find.length(), replace);
+        i += replace.length() - find.length() + 1;
+    }
 }
 
 #endif

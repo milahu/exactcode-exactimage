@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2006 - 2010 René Rebe
+ * Copyright (C) 2006 - 2016 René Rebe, ExactCODE GmbH
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -37,6 +37,8 @@
 #include <stdio.h>
 
 #include <list>
+#include <set>
+
 #include <algorithm>
 #include <iosfwd>
 
@@ -66,7 +68,7 @@ public:
 		     int quality = 75, const std::string& compress = "");
 
   static ImageCodec* MultiWrite (std::ostream* stream,
-				 std::string codec, std::string ext = "");
+				 std::string codec, std::string ext = "", const std::string& compress = "");
   
   // OLD API, only left for compatibility.
   // Not const string& because the filename is parsed and the copy is changed intern.
@@ -86,8 +88,8 @@ public:
 
   virtual bool writeImage (std::ostream* stream, Image& image,
 			   int quality, const std::string& compress) = 0;
-  virtual ImageCodec* instanciateForWrite (std::ostream* stream);
-  // slightly named differently to match the public factory name
+  virtual ImageCodec* instanciateForWrite (std::ostream* stream, const std::string& compress = "");
+  // named slightly differently to match the public factory name
   virtual bool Write (Image& image,
 		      int quality = 75, const std::string& compress = "", int index = 0);
   
@@ -100,7 +102,7 @@ public:
   virtual bool rotate (Image& image, double angle);
   virtual bool crop (Image& image, unsigned int x, unsigned int y, unsigned int w, unsigned int h);
   virtual bool toGray (Image& image);
-  virtual bool scale (Image& image, double xscale, double yscale);
+  virtual bool scale (Image& image, double xscale, double yscale, bool fixed);
   
 protected:
   
@@ -121,6 +123,83 @@ protected:
   
   // freestanding instance, attached to an image
   const Image* _image;
+};
+
+class Args
+{
+public:
+  Args(const std::string& _args, bool ignoreCase = true)
+  {
+    for (size_t it1 = 0; it1 < _args.size();) {
+      size_t it2 = _args.find_first_of(",;|", it1);
+      
+      if (it2 == std::string::npos)
+	it2 = _args.size();
+      
+      std::string s = _args.substr(it1, it2 - it1);
+      if (ignoreCase)
+	std::transform(s.begin(), s.end(), s.begin(), tolower);
+      args.insert(s);
+      
+      it1 = it2 + 1;
+    }
+  }
+  
+  bool contains(const std::string& arg)
+  {
+    if (args.find(arg) != args.end())
+      return true;
+    else
+      return false;
+  }
+  
+  void remove(const std::string& arg)
+  {
+    args.erase(arg);
+  }
+  
+  bool containsAndRemove(const std::string& arg)
+  {
+    if (contains(arg)) {
+      remove(arg);
+      return true;
+    }
+    return false;
+  }
+
+  std::string containsPrefixedAndRemove(const std::string& arg)
+  {
+    for (std::set<std::string>::iterator it = args.begin(); it != args.end(); ++it) {
+      const std::string& str = *it;
+      if (str.length() < arg.length())
+	continue; // we shall not compare out of bounds iterators, ...
+      
+      int ret = str.compare(0, arg.length(), arg);
+      if (ret == 0) {
+	std::string ret = str.substr(arg.length());
+	remove(str);
+	return ret;
+      }
+    }
+    return "";
+  }
+  
+  std::string str()
+  {
+    std::string ret;
+    std::set<std::string>::iterator it = args.begin();
+    if (it != args.end())
+      ret = *it++;
+    
+    for (; it != args.end(); ++it) {
+      ret += ",";
+      ret += *it;
+    }
+    return ret;
+  }
+  
+protected:
+  std::set<std::string> args;
 };
 
 #endif

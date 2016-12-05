@@ -1,6 +1,6 @@
 include build/top.make
 
-BINARY = lib
+BINARY = image
 BINARY_EXT = $(X_LIBEXT)
 DEPS =
 
@@ -17,6 +17,6 @@ CPPFLAGS += $(FREETYPEINCS)
 LDFLAGS += $(FREETYPELIBS) 
 endif
 
-CPPFLAGS += -I lib -I utility
+CPPFLAGS += -I image -I utility
 
 include build/bottom.make

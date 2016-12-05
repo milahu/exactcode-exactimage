@@ -1,6 +1,6 @@
 /*
  * Convolution Matrix.
- * Copyright (C) 2006 - 2015 René Rebe, ExactCODE GmbH Germany
+ * Copyright (C) 2006 - 2016 René Rebe, ExactCODE GmbH Germany
  * Copyright (C) 2007 Valentin Ziegler, ExactCODE GmbH Germany
  * Copyright (C) 2007 Susanne Klaus, ExactCODE GmbH Germany
  * Copyright (C) 2006 Archivista
@@ -21,9 +21,8 @@
 
 #include "Matrix.hh"
 #include "ImageIterator2.hh"
-#ifdef _MSC_VER
+
 #include <vector>
-#endif
 
 template <typename T>
 struct convolution_matrix_template
@@ -33,40 +32,34 @@ struct convolution_matrix_template
   {
     Image orig_image;
     orig_image.copyTransferOwnership (image);
-    image.resize (image.w, image.h);
+    image.resize(image.w, image.h);
     
-    T dst_it (image);
-    T src_it (orig_image);
+    T dst_it(image);
+    T src_it(orig_image);
     
     const int xr = xw / 2;
     const int yr = yw / 2;
     
-    // top & bottom
-    for (int y = 0; y < image.h; ++y)
-      {
-	for (int x = 0; x < image.w;)
-	  {
-	    dst_it.at (x, y);
-	  
-	    typename T::accu a;
-	  
+    // mirrored border pixels, top, left, bottom, right
+    for (int y = 0; y < image.h; ++y) {
+	for (int x = 0; x < image.w;) {
 	    const matrix_type* _matrix = matrix;
-	  
-	    for (int ym = 0; ym < yw; ++ym) {
+	    typename T::accu a;
+	    dst_it.at(x, y);
 	    
-	      int image_y = y-yr+ym;
+	    for (int ym = 0; ym < yw; ++ym) {
+	      int image_y = y - yr + ym;
 	      if (image_y < 0)
-		image_y = 0 - image_y;
+		image_y = -image_y;
 	      else if (image_y >= image.h)
-		image_y = image.h - (image_y - image.h) - 1;
+		image_y = image.h - 1 - (image_y - image.h + 1);
 	    
 	      for (int xm = 0; xm < xw; ++xm) {
-	      
-		int image_x = x-xr+xm;
+		int image_x = x - xr + xm;
 		if (image_x < 0)
 		  image_x = 0 - image_x;
 		else if (image_x >= image.w)
-		  image_x = image.w - (image_x - image.w) - 1;
+		  image_x = image.w - 1 - (image_x - image.w + 1);
 	      
 		a += *(src_it.at(image_x, image_y)) * *_matrix;
 		++src_it;
@@ -74,25 +67,24 @@ struct convolution_matrix_template
 	      }
 	    }
 	    a /= divisor;
-	    a.saturate ();
-	  
-	    dst_it.set (a);
+	    a.saturate();
+	    dst_it.set(a);
+	    
 	    ++dst_it;
-	  
 	    ++x;
+	    
+	    // skip center region with no border conditions
 	    if (x == xr && y >= yr && y < image.h - yr)
 	      x = image.w - xr;
 	  }
       }
     
-    //image area without border
-    for (int y = yr; y < image.h - yr; ++y)
-      {
+    // image area without border
+    for (int y = yr; y < image.h - yr; ++y) {
 	dst_it.at (xr, y);
-	for (int x = xr; x < image.w - xr; ++x)
-	  {
-	    typename T::accu a;
+	for (int x = xr; x < image.w - xr; ++x) {
 	    const matrix_type* _matrix = matrix;
+	    typename T::accu a;
 	    
 	    for (int ym = 0; ym < yw; ++ym) {
 	      src_it.at (x - xr, y - yr + ym);
@@ -105,7 +97,7 @@ struct convolution_matrix_template
 	    a /= divisor;
 	    a.saturate();
 	    
-	    dst_it.set (a);
+	    dst_it.set(a);
 	    ++dst_it;
 	  }
       }
@@ -134,23 +126,19 @@ struct decomposable_sym_convolution_matrix_template
     const int spp = image.samplesPerPixel();
     const int stride = width * spp; // our stride
     
-#ifndef _MSC_VER
-    matrix_type line_data[std::max(stride, height)];
-    matrix_type tmp_data[stride * (1 + 2 * yw)];
-#else
     std::vector<matrix_type> line_data(std::max(stride, height));
     std::vector<matrix_type> tmp_data(stride * (1 + 2 * yw));
-#endif
-    matrix_type* tmp_ptr;
+    matrix_type* tmp_ptr = 0;
     
     // main transform loop
     for (int y = 0; y < height + yw; ++y) {
-      // horizontal transform
+      // 1st - horizontal transform
       if (y < height) {
 	img_it.at(0, y);
 	tmp_ptr = &tmp_data[(y % (1 + 2 * yw)) * stride];
         
 	matrix_type val = h_matrix[0];
+	// load whole width and samples
 	for (int x = 0, _ = 0; x < width; ++x, ++img_it) {
 	  a = *img_it;
 	  for (int i = 0; i < spp; ++i, ++_) {
@@ -159,30 +147,31 @@ struct decomposable_sym_convolution_matrix_template
 	  }
 	}
 	
+	// for each matrix element
 	for (int i = 1; i <= xw; ++i) {
-	  int pi = spp * i;
-	  int dstart = pi;
-	  int dend = stride - pi;
-	  int end = stride;
+	  const int pi = spp * i;
+	  const int dstart = pi;
+	  const int dend = stride - pi;
+	  const int end = stride;
 	  int l = pi;
 	  int r = 0;
 	  val = h_matrix[i];
 	  
 	  // left border
-	  for (int x = 0; x < dstart; x++, l++)
+	  for (int x = 0; x < dstart; ++x, ++l)
 	    tmp_ptr[x] += val * line_data[l];
 	  
 	  // middle
-	  for (int x = dstart; x < dend; x++, l++, r++)
+	  for (int x = dstart; x < dend; ++x, ++l, ++r)
 	    tmp_ptr[x] += val * (line_data[l] + line_data[r]);
 	  
 	  // right border
-	  for (int x = dend; x < end; x++, r++)
+	  for (int x = dend; x < end; ++x, ++r)
 	    tmp_ptr[x] += val * line_data[r];
 	}
       }
       
-      // now do the vertical transform of a block of lines and write back to src
+      // 2nd - now do the vertical transform of a block of lines and write back to src
       const int dsty = y - yw;
       if (dsty >= 0) {
 	img_it.at(0, dsty);
@@ -244,7 +233,7 @@ void decomposable_convolution_matrix (Image& image,
 				      int xw, int yw, matrix_type src_add)
 {
   uint8_t* data = image.getRawData();
-  matrix_type* tmp_data = (matrix_type*) malloc (image.w * image.h * sizeof(matrix_type));
+  std::vector<matrix_type> tmp_data(image.w * image.h);
   
   const int xr = xw / 2;
   const int yr = yw / 2;
@@ -252,7 +241,7 @@ void decomposable_convolution_matrix (Image& image,
   const int ymax = image.h - ((yw+1)/2);
 
   uint8_t* src_ptr = data;
-  matrix_type* tmp_ptr = tmp_data;
+  matrix_type* tmp_ptr = &tmp_data[0];
 
   // valentin 2007-10-01: i think horizontal and vertical are accidentally switched in those comments ???
 
@@ -288,5 +277,4 @@ void decomposable_convolution_matrix (Image& image,
   }
 
   image.setRawData(); // invalidate as altered
-  free (tmp_data);
 }

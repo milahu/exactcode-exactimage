@@ -1,6 +1,6 @@
 /*
  * The Plain Old Data encapsulation of pixel, raster data.
- * Copyright (C) 2005 - 2015 René Rebe
+ * Copyright (C) 2005 - 2016 René Rebe
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -16,8 +16,10 @@
  * copyright holder ExactCODE GmbH Germany.
  */
  
-#include <string.h> // memcpy
+#include <cstring> // memcpy
 #include <iostream>
+#include <limits> // numeric_limits
+#include <cassert>
 
 #define DEPRECATED
 #include "Image.hh"
@@ -118,11 +120,43 @@ void Image::setRawDataWithoutDelete (uint8_t* _data) {
   setRawData ();
 }
 
-void Image::resize (int _w, int _h, unsigned _stride) {
+unsigned Image::stridefill () const
+{
+  uint64_t _ = ((uint64_t)w * spp * bps + 7) / 8;
+  if (_ > std::numeric_limits<unsigned>::max()) {
+    throw std::overflow_error("stride overflow");
+  }
+  return (unsigned)_;
+}
+
+bool Image::resize (int _w, int _h, unsigned _stride) {
   std::swap(w, _w);
   std::swap(h, _h);
+  if (_stride) {
+    assert(_stride >= stridefill()); // sanity check supplied _stride
+  }
   std::swap(rowstride, _stride);
-  uint8_t* ptr = (uint8_t*)::realloc(data, stride() * h);
+  
+  // do not keep explicit stride around, if it equals actual native stride fill
+  if (rowstride && rowstride == stridefill())
+    rowstride = 0;
+  
+  // check for overflow ans thus invalid allocations
+  size_t _size = stride();
+  {
+    long long size = (long long)_size * h;
+    // TODO: nicer overflow check
+    if (size > std::numeric_limits<size_t>::max()) {
+#if defined(__GNUC__) && !defined(__EXCEPTIONS)
+#else
+      throw std::overflow_error("ptr size overflow");
+#endif
+      return false;
+    }
+    _size = (size_t)size;
+  }
+
+  uint8_t* ptr = (uint8_t*)::realloc(data, _size);
   if (ptr) {
     setRawDataWithoutDelete(ptr);
   } else {
@@ -132,27 +166,32 @@ void Image::resize (int _w, int _h, unsigned _stride) {
       w = _w;
       h = _h;
       rowstride = _stride;
+#if defined(__GNUC__) && !defined(__EXCEPTIONS)
+#else
       throw std::bad_alloc();
+#endif
+      return false;
     }
   }
+  
+  return true;
 }
 
 void Image::realloc () {
   if (!data)
      return; // not yet loaded, delayed, no-op
   
-#if !defined(__APPLE__)
-  resize(w, h); // realloc, supposed to shrink
-#else
+#if defined(__APPLE__)
   // the OS allocator may not shrink the buffer, though that may be important for the application, ...
   uint8_t* newdata = (uint8_t*)malloc(stride() * h);
   if (newdata) {
     memcpy(newdata, data, stride() * h);
     setRawData(newdata);
-  } else {
-    resize(w, h); // at least try realloc, ...
+    return;
   }
+  // fall thru, at least try realloc, ...
 #endif
+  resize(w, h); // realloc, supposed to shrink
 }
 
 void Image::setDecoderID (const std::string& id) {
@@ -168,7 +207,7 @@ ImageCodec* Image::getCodec() {
 }
 
 void Image::setCodec (ImageCodec* _codec) {
-  // do not reset, nor free when the same codec is re-sety
+  // do not reset, nor free when the same codec is re-set
   if (codec == _codec)
     return;
   

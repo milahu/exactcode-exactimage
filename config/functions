@@ -340,7 +340,7 @@ runtest () {
   if [ ! -f $file ] ; then
 	status_result "test $1 not found!"
   else
-	desc="`grep DESC= $file | sed 's/.*DESC="\(.*\)".*/\1/'`"
+	desc="`grep -a DESC= $file | sed 's/.*DESC="\(.*\)".*/\1/'`"
 	status "$desc ... "
 	if sh -e $file >/dev/null 2>> config.log ; then
 	  status_result "yes"
@@ -365,9 +365,9 @@ compile () {
 	  status_result "test $1 not found!"
 	  : $(( ++errors ))
 	else
-	  desc="`grep DESC= $file | sed 's/.*DESC="\(.*\)".*/\1/'`"
-	  cflags="`grep CFLAGS= $file | sed 's/.* CFLAGS="\(.*\)".*/\1/'`"
-	  libs="`grep LIBS= $file | sed 's/.* LIBS="\(.*\)".*/\1/'`"
+	  desc="`grep -a DESC= $file | sed 's/.*DESC="\(.*\)".*/\1/'`"
+	  cflags="`grep -a CFLAGS= $file | sed 's/.* CFLAGS="\(.*\)".*/\1/'`"
+	  libs="`grep -a LIBS= $file | sed 's/.* LIBS="\(.*\)".*/\1/'`"
 	  status "$desc ... "
 	  if $PROG -c $cflags $libs $file -o config.tmp \
 	     >/dev/null 2>> config.log ; then
@@ -442,9 +442,9 @@ pkgcheck () {
 		if [ ! -e $file ] ; then
 		  status_result "test not found!"
 		else
-		  cc="`grep CC= $file | sed 's/.*CC="\(.*\)".*/\1/'`"
-		  incs="`grep CFLAGS= $file | sed 's/.* CFLAGS="\(.*\)".*/\1/'`"
-		  libs="`grep LIBS= $file | sed 's/.* LIBS="\(.*\)".*/\1/'`"
+		  cc="`grep -a CC= $file | sed 's/.*CC="\(.*\)".*/\1/'`"
+		  incs="`grep -a CFLAGS= $file | sed 's/.* CFLAGS="\(.*\)".*/\1/'`"
+		  libs="`grep -a LIBS= $file | sed 's/.* LIBS="\(.*\)".*/\1/'`"
 		  if $cc $incs $libs $file -o conftest.o \
 		           >>config.log 2>> config.log ; then
 			found=1

@@ -1,6 +1,6 @@
 /*
  * The Plain Old Data encapsulation of pixel, raster data.
- * Copyright (C) 2005 - 2015 René Rebe
+ * Copyright (C) 2005 - 2016 René Rebe
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -21,7 +21,8 @@
  *
  * While historically we only supported packed, byte-aligned scanlines,
  * since 2015 we also support abritrary strides. However, most algorithms
- * resizing the data usually compact the image to byte-aligned scanlines.
+ * resizing the data usually compact the image to byte-aligned scanlines
+ * without padding. Special care is needed not to iterate past a scanline.
  *
  * On load a codec might be attached. The codec might be querried
  * to decode the image data later on (decode on access) to allow
@@ -71,14 +72,14 @@
  *
  * The operator= create a complete clone of the image, the image
  * buffers are not shared (anymore, formerly ownership was passed and
- * we had a seperate Clone() method). The attached codec is not
+ * we had a separate Clone() method). The attached codec is not
  * copied.
  */
 
 #ifndef IMAGE_HH
 #define IMAGE_HH
 
-#include <inttypes.h>
+#include <stdint.h>
 #include <string>
 #include <math.h> // for floor
 
@@ -118,7 +119,7 @@ public:
   void setRawData (uint8_t* _data);
   void setRawDataWithoutDelete (uint8_t* _data);
   
-  void resize (int _w, int _h, unsigned stride = 0);
+  bool resize (int _w, int _h, unsigned stride = 0);
   void realloc ();
   
   void setDecoderID (const std::string& id);
@@ -208,13 +209,14 @@ public:
   int width () const { return w; }
   int height () const { return h; }
   
+  unsigned stridefill () const;
   unsigned stride () const {
-    return rowstride ? rowstride : (w * spp * bps + 7) / 8;
+    return rowstride ? rowstride : stridefill();
   }
   
-  int bitsPerSample () const { return bps; }
-  int bitsPerPixel () const { return bps * spp; }
-  int samplesPerPixel () const { return spp; }
+  uint8_t bitsPerSample () const { return bps; }
+  uint8_t bitsPerPixel () const { return bps * spp; }
+  uint8_t samplesPerPixel () const { return spp; }
 
   int resolutionX () const { return xres; }
   int resolutionY () const { return yres; }
@@ -222,8 +224,8 @@ public:
   void setWidth (int _w) { w = _w; }
   void setHeight (int _h) { h = _h; }
 
-  void setBitsPerSample (int _bps) { bps = _bps; }
-  void setSamplesPerPixel (int _spp) { spp = _spp; }
+  void setBitsPerSample (uint8_t _bps) { bps = _bps; }
+  void setSamplesPerPixel (uint8_t _spp) { spp = _spp; }
 
   void setResolution (int _xres, int _yres) {
     if (xres != _xres || yres != _yres)
@@ -235,7 +237,7 @@ public:
   void setResolutionY (int _yres) { setResolution(xres, _yres); }
 
   int w DEPRECATED, h DEPRECATED; // TODO: unsigned?
-  unsigned short bps DEPRECATED, spp DEPRECATED;
+  uint8_t bps DEPRECATED, spp DEPRECATED;
   unsigned rowstride DEPRECATED;
   
 public:

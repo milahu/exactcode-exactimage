@@ -1,5 +1,6 @@
 /*
  * Gaussian Blur.
+ * Copyright (C) 2015 - 2016 René Rebe, ExactCOD GmbH, Germany.
  * Copyright (C) 2008, Valentin Ziegler
  * 
  * This program is free software; you can redistribute it and/or modify
@@ -21,35 +22,34 @@ void GaussianBlur(Image& image, double standard_deviation, int radius)
 {
   double sd = standard_deviation;
   if (radius <= 0) {
-    double thresh=1.0/255.0;
-    double divisor=0.0;
-    radius=-1;
+    double thresh = 1.0 / 255;
+    double divisor = 0;
+    radius = -1;
     double factor;
     do {
-      radius++;
-      factor=exp (-((float)radius*radius) / (2.*sd*sd));
-      divisor+=(radius==0) ? factor : 2.0*factor;
-    } while (factor/(divisor*divisor) > thresh);
+      ++radius;
+      factor = exp (-((float)radius*radius) / (sd * sd * 2));
+      divisor += radius == 0 ? factor : factor * 2;
+    } while (factor / (divisor * divisor) > thresh);
   }
 
   // compute kernel (convolution matrix to move over the iamge)
   matrix_type divisor = 0;
-    
-  matrix_type matrix[radius+1];
+  matrix_type matrix[radius + 1];
 
   for (int d = 0; d <= radius; ++d) {
-    matrix_type v = (matrix_type) (exp (-((float)d*d) / (2. * sd * sd)) );
+    matrix_type v = (matrix_type)(exp(-((float)d * d) / (sd * sd * 2)) );
     matrix[d] = v;
-    divisor+=v;
-    if (d>0)
-      divisor+=v;
+    divisor += v;
+    if (d > 0)
+      divisor += v;
   }
 
   // normalize (will not work with integer matrix type !)
-  divisor=1.0/divisor;
-  for (int i=0; i<=radius; i++) {
-    matrix[i]*=divisor;
+  divisor = 1.0 / divisor;
+  for (int i = 0; i <= radius; ++i) {
+    matrix[i] *= divisor;
   }
-    
-  decomposable_sym_convolution_matrix (image, matrix, matrix, radius, radius, 0.0);
+
+  decomposable_sym_convolution_matrix (image, matrix, matrix, radius, radius, 0);
 }

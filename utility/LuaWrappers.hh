@@ -169,7 +169,7 @@ public:
 			 a7c(Unpack<P7>::convert(L, 7))
 			 a8c(Unpack<P8>::convert(L, 8))
 		        ));
-    runAutoRelease();
+    runAutoRelease(L);
     return 1;
   }
 
@@ -204,7 +204,7 @@ public:
       a7c(Unpack<P7>::convert(L, 7))
       a8c(Unpack<P7>::convert(L, 8))
      );
-    runAutoRelease();
+    runAutoRelease(L);
     return 0;
   }
 
@@ -241,7 +241,7 @@ public:
 	      a7c(Unpack<P7>::convert(L, 7))
 	      a8c(Unpack<P7>::convert(L, 8))
 	     );
-    runAutoRelease();
+    runAutoRelease(L);
     return n;
   }
 
@@ -281,7 +281,7 @@ public:
 				 a7c(Unpack<P7>::convert(L, 8))
 				 a8c(Unpack<P8>::convert(L, 9))
 				));
-    runAutoRelease();
+    runAutoRelease(L);
     return 1;
   }
 
@@ -321,7 +321,7 @@ public:
 	      a7c(Unpack<P7>::convert(L, 8))
 	      a8c(Unpack<P8>::convert(L, 9))
 	     );
-    runAutoRelease();
+    runAutoRelease(L);
     return 0;
   }
 
@@ -361,7 +361,7 @@ public:
 		      a7c(Unpack<P7>::convert(L, 8))
 		      a8c(Unpack<P8>::convert(L, 9))
 		     );
-    runAutoRelease();
+    runAutoRelease(L);
     return n;
   }
 
@@ -398,7 +398,7 @@ public:
 				a7c(Unpack<P7>::convert(L, 7))
 				a8c(Unpack<P8>::convert(L, 8))
 			       ));
-    runAutoRelease();
+    runAutoRelease(L);
     return 1;
   }
 
@@ -436,7 +436,7 @@ public:
 				a7c(Unpack<P7>::convert(L, 7))
 				a8c(Unpack<P8>::convert(L, 8))
 			       ));
-    runAutoRelease();
+    runAutoRelease(L);
     return 1;
   }
 

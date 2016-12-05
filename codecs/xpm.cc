@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2007 - 2009 René Rebe
+ * Copyright (C) 2007 - 2015 René Rebe, ExactCODE GmbH
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -89,7 +89,7 @@ int XPMCodec::readImage (std::istream* stream, Image& image, const std::string& 
     return false;
   }
   
-  // TODO: wirte a more sophisticated parser here
+  // TODO: write a more sophisticated "C" parser here
   
   // drop the C declaration
   std::getline (*stream, line);
@@ -107,10 +107,15 @@ int XPMCodec::readImage (std::istream* stream, Image& image, const std::string& 
   std::cerr << "XPM: " << image.w << "x" << image.h
 	    << ", colors: " << colors << ", chars per pix: "
 	    << cpp << std::endl;
-  
-  uint16_t* rmap = new uint16_t [colors];
-  uint16_t* gmap = new uint16_t [colors];
-  uint16_t* bmap = new uint16_t [colors];
+#ifndef _MSC_VER
+  uint16_t rmap[colors];
+  uint16_t gmap[colors];
+  uint16_t bmap[colors];
+#else
+  std::vector<uint16_t> rmap(colors);
+  std::vector<uint16_t> gmap(colors);
+  std::vector<uint16_t> bmap(colors);
+#endif
   std::vector<std::string> cmap;
   
   skip_comments (stream);
@@ -158,7 +163,7 @@ int XPMCodec::readImage (std::istream* stream, Image& image, const std::string& 
     }
   
   image.bps = 8; // for now, later this could be optimized
-  image.spp = 3; // for now, later this could be optimized
+  image.spp = 1; // for now, later this could be optimized
   image.resize (image.w, image.h);
   image.setResolution(0, 0);
   
@@ -167,8 +172,8 @@ int XPMCodec::readImage (std::istream* stream, Image& image, const std::string& 
   // read in the pixel data
   uint8_t* dst = image.getRawData();
   
+  std::string last = ""; // to cache to avoid character index lookup
   int c = 0;
-  std::string last = "";
   for (int y = 0; y < image.h; ++y)
     {
       if (stream->peek() == '"')
@@ -179,7 +184,7 @@ int XPMCodec::readImage (std::istream* stream, Image& image, const std::string& 
 	  for (int i = 0; i < cpp; ++i)
 	    str.append (1, (char)stream->get());
 	  
-	  if (str != last) {
+	  if (str != last) { // optimization: avoid re-search
 	    // TODO: make this a hash lookup ...
 	    std::vector<std::string>::iterator it =
 	      find (cmap.begin(), cmap.end(), str);
@@ -191,15 +196,12 @@ int XPMCodec::readImage (std::istream* stream, Image& image, const std::string& 
 	      last = str;
 	    }
 	  }
-	  
-	  *++dst = c;
+	  *dst++ = c;
 	}
       std::getline (*stream, line);
     }
   
-  colorspace_de_palette (image, colors, rmap, gmap, bmap);
-  delete (rmap); delete (gmap); delete (bmap);
-  rmap = gmap = bmap = 0;
+  colorspace_de_palette (image, colors, &rmap[0], &gmap[0], &bmap[0]);
 
   return true;
 }
@@ -259,9 +261,10 @@ bool XPMCodec::writeImage (std::ostream* stream, Image& image, int quality,
     }
   
   // write pixels
-  Image::iterator it = image.begin ();
+  Image::iterator it = image.begin();
   for (int y = 0; y < image.h; ++y)
     {
+      it = it.at(0, y);
       *stream << "\"";
       for (int x = 0; x < image.w; ++x)
 	{
@@ -269,10 +272,8 @@ bool XPMCodec::writeImage (std::ostream* stream, Image& image, int quality,
 	  *stream << symbol (it.getL() >> (8 - image.bps) );
 	  ++it;
 	}
-      
       *stream << "\"" << (y < image.h-1 ? ",\n" : "};\n");
     }
-
   return true;
 }
 

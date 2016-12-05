@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2006 - 2015 René Rebe
+ * Copyright (C) 2006 - 2016 René Rebe, ExactCODE GmbH
  *           (C) 2006, 2007 Archivista GmbH, CH-8042 Zuerich
  * 
  * This program is free software; you can redistribute it and/or modify
@@ -21,6 +21,7 @@
 #include <string.h>
 
 #include <string>
+#include <vector>
 #include <iostream>
 #include <fstream>
 
@@ -275,43 +276,140 @@ void cpp_stream_dest (j_compress_ptr cinfo, std::ostream* stream)
 /* *** back on-topic *** */
 
 JPEGCodec::JPEGCodec (Image* _image)
-  : ImageCodec (_image)
+  : ImageCodec (_image), colorspace(JCS_UNKNOWN)
 {
 }
 
-int JPEGCodec::readImage (std::istream* stream, Image& image, const std::string& decompres)
+int JPEGCodec::readImage (std::istream* stream, Image& image, const std::string& decompress)
 {
-  if (stream->peek () != 0xFF)
+  Args args(decompress);
+
+  if (stream->peek() != 0xFF)
     return false;
-  stream->get (); // consume silently
-  if (stream->peek () != 0xD8)
+  stream->get(); // consume silently
+  if (stream->peek() != 0xD8)
     return false;
   
   if (0) { // TODO: differentiate JFIF vs. Exif?
     // quick magic check
     char buf [10];
-    stream->read (buf, sizeof (buf));
-    stream->seekg (0);
+    stream->read(buf, sizeof(buf));
+    stream->seekg(0);
     
     if (buf[6] != 'J' || buf[7] != 'F' || buf[8] != 'I' || buf[9] != 'F')
       return false;
   }
   
-  if (!readMeta (stream, image))
-    return false;
+  uint16_t height = 0;
+  {
+    std::string arg = args.containsPrefixedAndRemove("height=");
+    if (!arg.empty()) {
+      std::stringstream s(arg);
+      // TODO: parsing error handling, sigh!
+      s >> height;
+    }
+  }
   
-  // on-demand compression
-  image.setRawData (0);
+  JPEGCodec* codec = 0;
+  image.setRawData(0); // on-demand compression
   
-  // freestanding instance
-  JPEGCodec* codec = new JPEGCodec(&image);
-  image.setCodec(codec);
+  if (height == 0) {
+    if (!readMeta(stream, image)) {
+      return false;
+    }
+    codec = new JPEGCodec(&image); // freestanding instance
+    image.setCodec(codec);
+    
+    stream->clear(); // private copy for deferred decoding
+    stream->seekg(0);
+    *stream >> codec->private_copy.rdbuf();
+  } else {
+    codec = new JPEGCodec(&image); // freestanding instance
+    
+    // scan thru segments and potentially update height, sigh!
+    {
+      std::vector<uint8_t> buffer;
+      stream->seekg(0);
+      bool found = false;
+      while (stream->good() && !found) {
+	buffer.resize(2);
+	stream->read((char*)&buffer[0], 2);
+	if (buffer[0] != 0xff) {
+	  std::cerr << "not a tag" << std:: endl;
+	  stream->seekg(0);
+	  return false;
+	}
+	
+	switch (buffer[1]) {
+	  // types wo/ data
+	case 0xd9: // EOI
+	  found = true; // cheating
+	  std::cerr << "EOI wo/ SOF segment?" << std::endl;
+	  
+	case 0xd8: // SOI
+	case 0xd0: case 0xd1: case 0xd2: case 0xd3: // RSTn
+	case 0xd4: case 0xd5: case 0xd6: case 0xd7:
+	  break;
+	
+	  // type w/ variable length
+	case 0xc0: // SOF0
+	case 0xc2: // SOF2
+	  found = true;
+	case 0xe0: case 0xe1:	case 0xe2: case 0xe3: // APPn
+	case 0xe4: case 0xe5:	case 0xe6: case 0xe7:
+	case 0xe8: case 0xe9:	case 0xea: case 0xeb:
+	case 0xec: case 0xed:	case 0xee: case 0xef:
+
+	
+	case 0xc4: // DHT
+	case 0xdb: // DQt
+	case 0xda: // SOS
+	case 0xfe: // COM
+	case 0xdd: // DRI
+	  {
+	    buffer.resize(4, 0);
+	    stream->read((char*)&(buffer[2]), 2);
+	    uint16_t len = buffer[2] << 8 | buffer[3];
+	    //std::cerr << "len: " << len << std::endl,
+	    buffer.resize(2 + len);
+	    stream->read((char*)&(buffer[4]), len - 2);
+	    
+	    if (found) {
+	      len = buffer[5] << 8 | buffer[6];
+	      if (len == 0xffff || len != height) {
+		std::cerr << "Updating JPEG height to: " << height << " (was: " << len << ")" << std::endl;
+		buffer[5] = height >> 8;
+		buffer[6] = height & 0xff;
+	      }
+	    }
+	  }
+	  break;
+	  
+	default:
+	  std::cerr << "Unsupported segment type: " << std::hex << (unsigned)buffer[1] << std::dec
+		    << " not setting Height!" << std:: endl;
+	  found = true; // cheating to end loop
+	  break; // try decoding without altered height
+	}
+	codec->private_copy.write((char*)&buffer[0], buffer.size());
+      }
+      
+      // copy the rest
+      *stream >> codec->private_copy.rdbuf();
+    }
+
+    if (!readMeta(&codec->private_copy, image)) {
+      delete codec;
+      return false;
+    }
+    
+    image.setCodec(codec);
+  }
   
-  // private copy for deferred decoding
-  //private_copy.str().resize(stream->tellg());
-  stream->clear ();
-  stream->seekg (0);
-  *stream >> codec->private_copy.rdbuf();
+  if (args.containsAndRemove("ycck"))
+    codec->colorspace = JCS_YCCK;
+  else if (args.containsAndRemove("rgb"))
+    codec->colorspace = JCS_RGB;
   
   // parse Exif data, might contain non-identifiy orientation transform
   codec->parseExif(image);
@@ -322,34 +420,44 @@ int JPEGCodec::readImage (std::istream* stream, Image& image, const std::string&
 bool JPEGCodec::writeImage (std::ostream* stream, Image& image, int quality,
 			    const std::string& compress)
 {
-  std::string c (compress);
-  std::transform (c.begin(), c.end(), c.begin(), tolower);
-
+  Args args(compress);
+  const bool debug = args.containsAndRemove("debug");
+  
   // if the instance is freestanding it can only be called by the mux
   // if the cache is valid
-  if (_image && c != "recompress") {
+  if (_image && !args.containsAndRemove("recompress")) {
     // if meta information was modified re-encode the stream
     if (image.isMetaModified()) {
-      std::cerr << "Re-encoding DCT coefficients (due meta changes)." << std::endl;
+      if (debug)
+	std::cerr << "Re-encoding DCT coefficients (due meta changes)." << std::endl;
       doTransform (JXFORM_NONE, image, stream);
-    } else {
-      std::cerr << "Writing unmodified DCT buffer." << std::endl;
+    } else if (stream) {
+      if (debug)
+	std::cerr << "Writing unmodified DCT buffer." << std::endl;
       *stream << private_copy.str();
     }
     
     return true;
   }
   
+  if (image.w <= 0 || image.h <= 0) {
+    std::cerr << "Can not write image with 0 dimension" << std::endl;
+    return false;
+  }
+  
+  JPEGCodec* cache =
+    args.containsAndRemove("cache") ? new JPEGCodec(&image) : 0;
+  if (cache)
+    image.setCodec(cache);
+  
   // really encode
   struct jpeg_compress_struct cinfo;
   struct jpeg_error_mgr jerr;
 
-  JSAMPROW buffer[1]; // pointer to JSAMPLE row[s]
-
   // Initialize the JPEG compression object with default error handling.
   cinfo.err = jpeg_std_error(&jerr);
   jpeg_create_compress(&cinfo);
-  cpp_stream_dest (&cinfo, stream);
+  cpp_stream_dest(&cinfo, cache ? &cache->private_copy : stream);
   
   cinfo.in_color_space = JCS_UNKNOWN;
   if (image.bps == 8 && image.spp == 3)
@@ -358,7 +466,7 @@ bool JPEGCodec::writeImage (std::ostream* stream, Image& image, int quality,
     cinfo.in_color_space = JCS_GRAYSCALE;
   else if (image.bps == 8 && image.spp == 4)
     cinfo.in_color_space = JCS_CMYK;
-
+  
   if (cinfo.in_color_space == JCS_UNKNOWN) {
     if (image.bps < 8)
       std::cerr << "JPEGCodec: JPEG can not hold less than 8 bit-per-channel." << std::endl;
@@ -375,19 +483,51 @@ bool JPEGCodec::writeImage (std::ostream* stream, Image& image, int quality,
   
   // defaults depending on in_color_space
   jpeg_set_defaults(&cinfo);
-  
   jpeg_compress_set_density (&cinfo, image);
-
   jpeg_set_quality(&cinfo, quality, (boolean)FALSE); // do not limit to baseline-JPEG values
+  
+  // sub-sampling
+  if (cinfo.in_color_space == JCS_RGB) {
+    if (args.containsAndRemove("4:4:4")) {
+      cinfo.comp_info[0].h_samp_factor =
+	cinfo.comp_info[0].v_samp_factor =
+	cinfo.comp_info[1].h_samp_factor =
+	cinfo.comp_info[1].v_samp_factor =
+	cinfo.comp_info[2].h_samp_factor =
+	cinfo.comp_info[2].v_samp_factor = 1;
+    } else if (args.containsAndRemove("4:2:2")) {
+      cinfo.comp_info[0].h_samp_factor = 2;
+      cinfo.comp_info[0].v_samp_factor =
+	cinfo.comp_info[1].h_samp_factor =
+	cinfo.comp_info[1].v_samp_factor =
+	cinfo.comp_info[2].h_samp_factor =
+	cinfo.comp_info[2].v_samp_factor = 1;
+    } else if (args.containsAndRemove("4:1:1")) {
+      cinfo.comp_info[0].h_samp_factor =
+	cinfo.comp_info[0].v_samp_factor = 2;
+      cinfo.comp_info[1].h_samp_factor =
+	cinfo.comp_info[1].v_samp_factor =
+	cinfo.comp_info[2].h_samp_factor =
+	cinfo.comp_info[2].v_samp_factor = 1;
+    } 
+  }
 
+  if (!args.str().empty())
+    std::cerr << "JPEGCodec: Unrecognized encoding options '" << args.str() << "'" << std::endl;
+  
   // Start compressor
   jpeg_start_compress(&cinfo, (boolean)TRUE);
 
   // Process data
   while (cinfo.next_scanline < cinfo.image_height) {
-    buffer[0] = (JSAMPLE*) image.getRawData() +
-      cinfo.next_scanline*image.stride();
-    (void) jpeg_write_scanlines(&cinfo, buffer, 1);
+    JSAMPROW buffer[1]; // pointer to JSAMPLE row[s]
+    buffer[0] = (JSAMPLE*)image.getRawData() + cinfo.next_scanline * image.stride();
+    if (jpeg_write_scanlines(&cinfo, buffer, 1) < 1) {
+      std::cerr << "Could not write scanline." << std::endl;
+      jpeg_finish_compress(&cinfo);
+      jpeg_destroy_compress(&cinfo);
+      return false;
+    }
   }
 
   // Finish compression and release memory
@@ -397,6 +537,11 @@ bool JPEGCodec::writeImage (std::ostream* stream, Image& image, int quality,
   if (jerr.num_warnings)
     std::cerr << jerr.num_warnings << " Warnings." << std::endl;
 
+  // if we cached a copy, write it to the actual stream, too
+  if (cache && stream) {
+    *stream << cache->private_copy.str();
+  }
+  
   return true;
 }
 
@@ -509,14 +654,14 @@ void JPEGCodec::parseExif (Image& image)
     
     if (tag == 0x011a) // xres
     {
-      uint32_t x = readExif<uint32_t>(exif_data + value, big_endian);
-	//y = readExif<uint32_t>(exif_data + value + 4, big_endian);
-      xres = x;
+      uint32_t x = readExif<uint32_t>(exif_data + value, big_endian),
+	y = readExif<uint32_t>(exif_data + value + 4, big_endian);
+      xres = (double)x/y;
     } else if (tag == 0x011b) // yres
     {
-      uint32_t x = readExif<uint32_t>(exif_data + value, big_endian);
-        //y = readExif<uint32_t>(exif_data + value + 4, big_endian);
-      yres = x;
+      uint32_t x = readExif<uint32_t>(exif_data + value, big_endian),
+        y = readExif<uint32_t>(exif_data + value + 4, big_endian);
+      yres = (double)x/y;
     } else if (tag == 0x0128) // unit
     {
       uint16_t u = readExif<uint16_t>(exif_data + offset + 8, big_endian);
@@ -558,9 +703,9 @@ void JPEGCodec::parseExif (Image& image)
       image.setResolution(xres, yres);
     } else {
       if (image.resolutionX() != xres || image.resolutionY() != yres)
-	std::cerr << "Exif resolution differs from codec: "
-		  << xres << "x" << yres << " vs. "
-		  << image.resolutionX() << "x" << image.resolutionY() << std::endl;
+	std::cerr << "Exif resolution (" << xres << "x" << yres
+		  << ") differs from codec ("
+		  << image.resolutionX() << "x" << image.resolutionY() << ")" << std::endl;
     }
   }
   
@@ -614,6 +759,9 @@ void JPEGCodec::parseExif (Image& image)
     cinfo->scale_denom = factor;
     cinfo->dct_method = JDCT_IFAST;
   }
+  
+  if (colorspace)
+    cinfo->jpeg_color_space = (J_COLOR_SPACE)colorspace;
   
   // Step 5: Start decompressor
   jpeg_start_decompress (cinfo);
@@ -700,10 +848,10 @@ bool JPEGCodec::toGray (Image& image)
   return doTransform (JXFORM_NONE, image, 0 /* stream */, true /* to gray */);
 }
 
-bool JPEGCodec::scale (Image& image, double xscale, double yscale)
+bool JPEGCodec::scale (Image& image, double xscale, double yscale, bool fixed)
 {
   // we only support fast downscaling
-  if (xscale > 1.0 || yscale > 1.0)
+  if (xscale > 1.0 || yscale > 1.0 || fixed)
     return false; // let the generic scaler handle this
   
   int w_final = (int)(xscale * image.w);
@@ -812,9 +960,6 @@ bool JPEGCodec::doTransform (JXFORM_CODE code, Image& image,
   
   std::cerr << "Transforming DCT coefficients." << std::endl;
   
-  jvirt_barray_ptr* src_coef_arrays;
-  jvirt_barray_ptr* dst_coef_arrays;
-  
   // Initialize the JPEG decompression object with default error handling.
   srcinfo.err = jpeg_std_error(&jsrcerr);
   jpeg_create_decompress(&srcinfo);
@@ -853,13 +998,14 @@ bool JPEGCodec::doTransform (JXFORM_CODE code, Image& image,
   jtransform_request_workspace(&srcinfo, &transformoption);
   
   // Read source file as DCT coefficients
-  src_coef_arrays = jpeg_read_coefficients(&srcinfo);
+  jvirt_barray_ptr* src_coef_arrays = jpeg_read_coefficients(&srcinfo);
   
   // Initialize destination compression parameters from source values
   jpeg_copy_critical_parameters(&srcinfo, &dstinfo);
 
   // Adjust destination parameters if required by transform options;
   // also find out which set of coefficient arrays will hold the output.
+  jvirt_barray_ptr* dst_coef_arrays;
   if (transformoption.transform != JXFORM_NONE ||
       transformoption.force_grayscale ||
       transformoption.crop)

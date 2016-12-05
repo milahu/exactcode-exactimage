@@ -9,6 +9,7 @@
  * GSMP: utility/include/Timer.hh
  * General Sound Manipulation Program is Copyright (C) 2000 - 2008
  *   Valentin Ziegler and René Rebe
+ * Copyright (C) 2015 - 2016, Ren\xc3\xa9 Rebe, ExactCODE GmbH
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -44,7 +45,7 @@
 #include <sys/timeb.h>
 #endif
 
-#include <inttypes.h>
+#include <stdint.h>
 
 #include <iostream>
 #include <string>

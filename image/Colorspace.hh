@@ -1,7 +1,7 @@
 /*
  * Colorspace conversions.
- * Copyright (C) 2006 - 2014 René Rebe, ExactCOD GmbH Germany
- * Copyright (C) 2007 Susanne Klaus, ExactCODE
+ * Copyright (C) 2006 - 2016 René Rebe, ExactCODE GmbH, Germany.
+ * Copyright (C) 2007 Susanne Klaus, ExactCODE GmbH, Germany.
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -23,16 +23,19 @@
 #include "Image.hh"
 #include <vector>
 
+void realignImage(Image& image, uint32_t stride);
+
 void normalize (Image& image, uint8_t low = 0, uint8_t high = 0);
+void equalize (Image& image, uint8_t low = 0, uint8_t high = 0);
 
 std::vector<std::vector<unsigned int> > histogram(Image& image, int bins = 256);
 
 void colorspace_rgba8_to_rgb8 (Image& image);
 void colorspace_argb8_to_rgb8 (Image& image);
-void colorspace_cmyk_to_rgb8 (Image& image);
+void colorspace_cmyk_to_rgb (Image& image);
 
 void colorspace_rgb8_to_gray8 (Image& image, const int bytes = 3,
-			       const int wR = 28, const int wG = 59, const int wB = 11);
+			       const int wR = 30, const int wG = 59, const int wB = 11);
 void colorspace_rgb8_to_rgb8a (Image& image, uint8_t alpha=0xff);
 
 void colorspace_gray8_threshold (Image& image, uint8_t threshold = 127);
@@ -66,7 +69,11 @@ void invert (Image& image);
 
 // "internal" helper (for image loading)
 
+void colorspace_de_ieee (Image& image);
+
 void colorspace_de_palette (Image& image, int table_entries,
 			    uint16_t* rmap, uint16_t* gmap, uint16_t* bmap, uint16_t* amap = 0);
+
+void colorspace_pack_line(Image& image, int dstline, int srcline);
 
 #endif

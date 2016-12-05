@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2009-2015 René Rebe, ExactCODE GmbH
+ * Copyright (C) 2009-2016 René Rebe, ExactCODE GmbH
  * Copyright (C) 2008 Valentin Ziegler, ExactCODE GmbH
  *
  * This program is free software; you can redistribute it and/or modify
@@ -36,9 +36,6 @@ extern "C" {
 #include <stdexcept>
 
 namespace LuaWrapper {
-
-  class AutoReleaseItem;
-  extern AutoReleaseItem* autoReleaseList;
 
   template <typename T> class typeName;
 
@@ -270,11 +267,7 @@ namespace LuaWrapper {
   class AutoReleaseItem
   {
   public:
-    AutoReleaseItem() {
-      this->next = autoReleaseList;
-      autoReleaseList = this;
-    }
-
+    AutoReleaseItem(lua_State* L);
     virtual ~AutoReleaseItem() {}
     AutoReleaseItem* next;
   };
@@ -284,8 +277,9 @@ namespace LuaWrapper {
   {
   public:
     T t;
-    EncapsulatedReleaseItem(const T& init)
-      : t(init){}
+    EncapsulatedReleaseItem(const T& init, lua_State* L)
+      : AutoReleaseItem(L), t(init) {
+    }
   };
 
   template <typename T>
@@ -293,23 +287,16 @@ namespace LuaWrapper {
   {
   public:
     T t;
-    ReleaseReferenceReleaseItem(const T& init)
-      : t(init){}
-    ~ReleaseReferenceReleaseItem()
-    {
+    ReleaseReferenceReleaseItem(const T& init, lua_State* L)
+      : AutoReleaseItem(L), t(init) {
+    }
+    
+    ~ReleaseReferenceReleaseItem() {
       t.releaseReference();
     }
   };
 
-  static inline void runAutoRelease()
-  {
-    while (autoReleaseList) {
-      AutoReleaseItem* next = autoReleaseList->next;
-      delete autoReleaseList;
-      autoReleaseList = next;
-    }
-  }
-
+  void runAutoRelease(lua_State* L);
 
   class LuaTable
   {
@@ -356,7 +343,7 @@ namespace LuaWrapper {
 
     void autoRelease()
     {
-      new ReleaseReferenceReleaseItem<LuaTable>(*this);
+      new ReleaseReferenceReleaseItem<LuaTable>(*this, my_L);
     }
 
     void releaseReference()
@@ -667,8 +654,7 @@ namespace LuaWrapper {
     static std::string& convert(lua_State* L, int index)
     {
       typedef EncapsulatedReleaseItem<std::string> AutoRelease;
-      AutoRelease* rel;
-      rel = new AutoRelease(Unpack<std::string, DEF>::convert(L, index));
+      AutoRelease* rel = new AutoRelease(Unpack<std::string, DEF>::convert(L, index), L);
       return rel->t;
     }
   };
@@ -680,8 +666,7 @@ namespace LuaWrapper {
     static const std::string& convert(lua_State* L, int index)
     {
       typedef EncapsulatedReleaseItem<std::string> AutoRelease;
-      AutoRelease* rel;
-      rel = new AutoRelease(Unpack<std::string, DEF>::convert(L, index));
+      AutoRelease* rel = new AutoRelease(Unpack<std::string, DEF>::convert(L, index), L);
       return rel->t;
     }
   };
@@ -999,7 +984,7 @@ namespace LuaWrapper {
   public:
     typedef typename WRAPPER::myobjectT objectT;
 
-    ExportToLua(lua_State* L, const char* module_name,  const char* function_name)
+    ExportToLua(lua_State* L, const char* module_name, const char* function_name)
     {
       luaL_Reg entry[2] = {{function_name, WRAPPER::Wrapper}, {NULL, NULL}};
       if (WRAPPER::hasmeta) {
@@ -1014,6 +999,7 @@ namespace LuaWrapper {
 	}
       } else {
 	luaL_register(L, module_name, entry);
+	lua_pop(L, 1);
       }
     }
   };
@@ -1098,7 +1084,7 @@ namespace LuaWrapper {
   inline void insertLoader(lua_State* L, int (*fptr)(lua_State* L))
   {
     lua_pushglobaltable(L);
-    luaL_findtable(L, -1,  "package.loaders", 0);
+    luaL_findtable(L, -1, "package.loaders", 0);
     LuaWrapper::LuaTable loaders(L, -1);
     lua_pop(L, 2);
 

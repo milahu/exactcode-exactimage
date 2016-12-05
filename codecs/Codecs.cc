@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2006 - 2010 René Rebe
+ * Copyright (C) 2006 - 2015 René Rebe, ExactCODE GmbH
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -16,6 +16,7 @@
  */
 
 #include "Codecs.hh"
+#include "Colorspace.hh"
 
 #include <ctype.h> // tolower
 
@@ -49,26 +50,26 @@ std::string ImageCodec::getExtension (const std::string& filename)
     return filename.substr (idx_ext + 1);
   else
     return "";
-} 
+}
 
 std::string ImageCodec::getCodec (std::string& filename)
 {
   // parse the codec spec, prefixed to the filename, e.g. jpg:, tif:, raw:, ...
-  std::string::size_type idx_colon = filename.find (':');
+  std::string::size_type idx_colon = filename.find_first_of(":/");
   // unfortunately, Windows has this silly concept of drive "letters",
   // just limit the codec spec to anything longer than a single char
 #ifdef _WIN32
   if (idx_colon && idx_colon < 2)
-    idx_colon = filename.find (':', idx_colon + 1);
+    idx_colon = std::string::npos;
 #endif
-  if (idx_colon && idx_colon != std::string::npos) {
+  if (idx_colon && idx_colon != std::string::npos && filename[idx_colon] != '/') {
     std::string codec = filename.substr (0, idx_colon);
     filename.erase (0, idx_colon+1);
     return codec;
   }
   else
     return "";
-} 
+}
 
 // NEW API
 
@@ -87,9 +88,10 @@ int ImageCodec::Read (std::istream* stream, Image& image,
 	  // use primary entry to only try each codec once
 	  if (it->primary_entry && !it->via_codec_only) {
 	    int res = it->loader->readImage (stream, image, decompress, index);
-            if (res > 0)
+	    if (res > 0)
 	    {
 	      image.setDecoderID (it->loader->getID ());
+	      //realignImage(image, image.stride() + 3);
 	      return res;
 	    }
 	    // TODO: remove once the codecs are clean
@@ -145,7 +147,7 @@ bool ImageCodec::Write (std::ostream* stream, Image& image,
 }
 
 ImageCodec* ImageCodec::MultiWrite (std::ostream* stream,
-				    std::string codec, std::string ext)
+				    std::string codec, std::string ext, const std::string& compress)
 {
   std::transform (codec.begin(), codec.end(), codec.begin(), tolower);
   std::transform (ext.begin(), ext.end(), ext.begin(), tolower);
@@ -172,7 +174,7 @@ ImageCodec* ImageCodec::MultiWrite (std::ostream* stream,
   
  do_write:
   // TODO: reuse attached codec (if any and the image is unmodified)
-  return it->loader->instanciateForWrite(stream);
+  return it->loader->instanciateForWrite(stream, compress);
 }
 
 // OLD API
@@ -272,7 +274,7 @@ int ImageCodec::readImage (std::istream* stream, Image& image,
     return 0;
 }
 
-ImageCodec* ImageCodec::instanciateForWrite (std::ostream* stream)
+ImageCodec* ImageCodec::instanciateForWrite (std::ostream* stream, const std::string& compress)
 {
   return 0;
 }
@@ -314,7 +316,7 @@ bool ImageCodec::toGray (Image& image)
   return false;
 }
 
-bool ImageCodec::scale (Image& image, double xscale, double yscale)
+bool ImageCodec::scale (Image& image, double xscale, double yscale, bool fixed)
 {
   return false;
 }

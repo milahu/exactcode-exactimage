@@ -33,9 +33,10 @@ void flipX (Image& image)
   if (!image.isModified() && image.getCodec())
     if (image.getCodec()->flipX(image))
       return;
-  
-  const unsigned stride = image.stride();
+
   uint8_t* data = image.getRawData();
+  const int stride = image.stride();
+  const int stridefill = image.stridefill();
   switch (image.spp * image.bps)
     {
     case 1:
@@ -59,15 +60,15 @@ void flipX (Image& image)
 	
 	for (int y = 0; y < image.h; ++y)
 	  {
-	    uint8_t* row = &data [y*stride];
-	    for (int x = 0; x < stride/2; ++x) {
+	    uint8_t* row = data + y * stride;
+	    for (int x = 0; x < stridefill / 2; ++x) {
 	      uint8_t v = row [x];
-	      row[x] = reversed_bits [row[stride - 1 - x]];
+	      row[x] = reversed_bits[row[stridefill - 1 - x]];
 	      row[stride - 1 - x] = reversed_bits[v];
 	    }
 	    // TODO: this still needs to be fixed for stride < 1 byte!
-            if (stride & 1) // uneven? center-byte:
-	      row[stride/2] = reversed_bits[row[stride/2]];
+            if (stridefill & 1) // uneven? center-byte:
+	      row[stridefill / 2] = reversed_bits[row[stridefill / 2]];
 	  }
       }
       break;
@@ -80,14 +81,12 @@ void flipX (Image& image)
 	const unsigned int bytes = image.spp * image.bps / 8;
 	for (int y = 0; y < image.h; ++y)
 	  {
-	    uint8_t* ptr1 = &data[y * stride];
-	    uint8_t* ptr2 = ptr1 + stride - bytes;
+	    uint8_t* ptr1 = data + y * stride;
+	    uint8_t* ptr2 = ptr1 + stridefill - bytes;
 	    
 	    for (; ptr1 < ptr2; ptr2 -= 2 * bytes) {
 	      for (unsigned b = 0; b < bytes; b++) {
-		uint8_t v = *ptr1;
-		*ptr1++ = *ptr2;
-		*ptr2++ = v;
+		std::swap(*ptr1++, *ptr2++);
 	      }
 	    }
 	  }
@@ -106,9 +105,9 @@ void flipY (Image& image)
   if (!image.isModified() && image.getCodec())
     if (image.getCodec()->flipY(image))
       return;
-  
-  const unsigned int bytes = image.stride();
+
   uint8_t* data = image.getRawData();
+  const unsigned int bytes = image.stride();
   for (int y = 0; y < image.h / 2; ++y)
     {
       int y2 = image.h - y - 1;
@@ -131,10 +130,10 @@ void rot90 (Image& image, int angle)
   bool cw = false; // clock-wise
   if (angle == 90)
     cw = true; // else 270 or -90 or whatever and thus counter cw
-  
-  int rot_stride = (image.h * image.spp * image.bps + 7) / 8;
    
-  uint8_t* data = image.getRawData();
+  uint8_t* _data = image.getRawData();
+  int data_stride = image.stride();
+  int rot_stride = (image.h * image.spp * image.bps + 7) / 8;
   uint8_t* rot_data = (uint8_t*) malloc(rot_stride * image.w);
   
   switch (image.spp * image.bps)
@@ -148,11 +147,11 @@ void rot90 (Image& image, int angle)
       // std::cerr << "mask: " << (int)mask << std::endl;
       
       for (int y = 0; y < image.h; ++y) {
-	uint8_t* new_row;
-	if (cw)
-	  new_row = &rot_data [ (image.h - 1 - y) / spb ];
-	else
-	  new_row = &rot_data [ (image.w - 1) * rot_stride + y / spb ];
+	uint8_t* data = _data + y * data_stride;
+	uint8_t* new_row = 
+	  cw ?
+	  &rot_data [ (image.h - 1 - y) / spb ] :
+	  &rot_data [ (image.w - 1) * rot_stride + y / spb ];
 	
 	for (int x = 0; x < image.w;) {
 	  // spread the bits thru the various row slots
@@ -180,7 +179,6 @@ void rot90 (Image& image, int angle)
 	    else {
 	      new_row += rot_stride;
 	      *new_row = *new_row << (8 - (bps*i));
-	      
 	    }
 	    bits <<= 1;
 	    ++x;
@@ -199,6 +197,7 @@ void rot90 (Image& image, int angle)
 	const int bps = (image.bps + 7) / 8 * image.spp; // bytes...
 	
 	for (int y = 0; y < image.h; ++y) {
+	  uint8_t* data = _data + y * data_stride;
 	  uint8_t* new_row =
 	    cw ?
 	    &rot_data[(image.h - 1 - y) * bps] :
@@ -221,14 +220,14 @@ void rot90 (Image& image, int angle)
     }
   
   // we are done, tweak the w/h
-  int x = image.w;
-  image.w = image.h;
-  image.h = x;
+  std::swap(image.w, image.h);
+  
   // resolution, likewise
   image.setResolution(image.resolutionY(), image.resolutionX());
   
   // set the new data
-  image.setRawData (rot_data);
+  image.rowstride = 0;
+  image.setRawData(rot_data);
 }
 
 template <typename T>
