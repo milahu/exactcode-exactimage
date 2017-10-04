@@ -1,6 +1,6 @@
 /*
  * The Plain Old Data encapsulation of pixel, raster data.
- * Copyright (C) 2005 - 2016 René Rebe
+ * Copyright (C) 2005 - 2017 René Rebe
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -121,6 +121,7 @@ public:
   
   bool resize (int _w, int _h, unsigned stride = 0);
   void realloc ();
+  void restride (unsigned newstride);
   
   void setDecoderID (const std::string& id);
   const std::string& getDecoderID ();

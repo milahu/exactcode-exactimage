@@ -9,9 +9,9 @@ TGA=1 # default to yes
 PCX=1
 
 PACKAGE="exact-image"
-VERSION_MAJOR=0
-VERSION_MINOR=9
-VERSION_MICRO=2
+VERSION_MAJOR=1
+VERSION_MINOR=0
+VERSION_MICRO=0
 
 init
 
@@ -102,7 +102,6 @@ pkgcheck php -config PHP atleast 5.2.0 &&
 pkgcheck python shell PYTHON 'python -V 2>&1 | sed -n "s/Python //p"' atleast 2.5.0 &&
 	PYTHONINCS="`python-config --includes`"
 
-pkgcheck ruby shell RUBY 'ruby --version 2>/dev/null | sed -n "s/ruby \([^ ]*\) .*/\1/p"' atleast 1.8.5 &&
-	RUBYINCS="-I/usr/lib64/ruby/1.8/x86_64-linux" # FIXME
+pkgcheck ruby-1.9 pkg-config RUBY atleast 1.9
 
 save

@@ -66,7 +66,7 @@ int getNextHeaderNumber (std::istream* stream)
   return i;
 }
 
-int PNMCodec::readImage (std::istream* stream, Image& image, const std::string& decompres)
+int PNMCodec::readImage (std::istream* stream, Image& image, const std::string& decompress)
 {
   // check signature
   if (stream->peek () != 'P')

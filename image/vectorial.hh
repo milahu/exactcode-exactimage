@@ -1,6 +1,6 @@
 /*
  * Vector element rasterization, via Agg.
- * Copyright (C) 2007 - 2011 Rene Rebe, ExactCODE GmbH
+ * Copyright (C) 2007 - 2017 Rene Rebe, ExactCODE GmbH
  * Copyright (C) 2007 Susanne Klaus, ExactCODE GmbH
  * 
  * This program is free software; you can redistribute it and/or modify
@@ -83,7 +83,8 @@ public:
       fill_none = 0xff
     };
 
-  void draw (Image& image, filling_rule_t fill = fill_none);
+  void draw (Image& image, filling_rule_t fill = fill_none,
+	     agg::trans_affine mtx = agg::trans_affine());
   
   // TODO: sophisticated text API, including font to use,
   // kerning, hinting, transform, etc.

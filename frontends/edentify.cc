@@ -1,6 +1,6 @@
 /*
  * The ExactImage library's identify compatible command line frontend.
- * Copyright (C) 2006 - 2015 René Rebe, ExactCODE GmbH
+ * Copyright (C) 2006 - 2017 René Rebe, ExactCODE GmbH
  * Copyright (C) 2006 Archivista
  * 
  * This program is free software; you can redistribute it and/or modify
@@ -75,9 +75,8 @@ int main (int argc, char* argv[])
   if (arg_help.Get() == true || arglist.Residuals().empty())
     {
       std::cerr << "ExactImage identification (edentify), version " VERSION << std::endl
-                << "Copyright (C) 2006 - 2015 René Rebe, ExactCODE GmbH" << std::endl
+                << "Copyright (C) 2006 - 2017 René Rebe, ExactCODE GmbH" << std::endl
                 << "Copyright (C) 2006 Archivista GmbH" << std::endl
-
                 << "Usage:" << std::endl;
       
       arglist.Usage (std::cerr);
@@ -203,8 +202,8 @@ int main (int argc, char* argv[])
 		    << 254 * image.h / image.resolutionY() / 10 << "mm)";
 	
 	int bits = image.bps * image.spp;
-	std::cout << " " << bits << " bit" << (bits>1 ? "s" : "") << ", "
-		  << image.spp << " channel" << (image.spp>1 ? "s" : "") << std::endl;
+	std::cout << " " << bits << " bit" << (bits > 1 ? "s" : "") << ", "
+		  << (int)image.spp << " channel" << (image.spp > 1 ? "s" : "") << std::endl;
       }
     }
   }

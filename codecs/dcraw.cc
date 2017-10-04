@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2006 - 2013 René Rebe
+ * Copyright (C) 2006 - 2017 René Rebe, ExactCODE GmbH
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -134,8 +134,8 @@ static inline int wrapped_fscanf (std::istream* stream, const char* buf, ...)
 
 // now include the original dcraw source with our translation macros in-place
 
+#define NODEPS
 #include "dcraw.h"
-
 
 int DCRAWCodec::readImage (std::istream* stream, Image& im, const std::string& decompress)
 {

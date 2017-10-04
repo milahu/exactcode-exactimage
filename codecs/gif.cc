@@ -44,7 +44,7 @@ static int GIFOutputFunc (GifFileType* t, const GifByteType* mem, int len)
   return len;
 }
 
-int GIFCodec::readImage (std::istream* stream, Image& image, const std::string& decompres)
+int GIFCodec::readImage (std::istream* stream, Image& image, const std::string& decompress)
 {
   { // quick magic check
     char buf [3];

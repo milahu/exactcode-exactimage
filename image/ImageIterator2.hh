@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2008 - 2016 René Rebe, ExactCODE GmbH Germany.
+ * Copyright (C) 2008 - 2017 René Rebe, ExactCODE GmbH Germany.
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -1310,7 +1310,7 @@ void codegen (T1& a1, T2& a2, T3& a3, T4& a4,
   }
   else if (a1.spp == 4 && a1.bps == 8) {
     ALGO <rgba_iterator> a;
-    a (a1, a2, a3, a5, a5, a6, a7, a8);
+    a (a1, a2, a3, a4, a5, a6, a7, a8);
   }
   else if (a1.bps == 16) {
     ALGO <gray16_iterator> a;

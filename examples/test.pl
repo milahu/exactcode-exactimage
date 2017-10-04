@@ -13,7 +13,7 @@ my $image = ExactImage::newImage ();
 
 # easy use, use on-disc files:
 
-if (ExactImage::decodeImageFile ($image, "testsuite/tif/4.2.04.tif"))
+if (ExactImage::decodeImageFile ($image, "testsuite/281-4.2.04.tif"))
 {
 	print "image decoded all fine.\n";
 } else {
@@ -30,7 +30,7 @@ if (ExactImage::encodeImageFile ($image, "test.jpg", 80, ""))
 }
 
 # advanced use, use in memory locations
-my $image_bits=`cat testsuite/tif/5.1.13.tif`;
+my $image_bits=`cat testsuite/281-4.2.04.tif`;
 
 if (ExactImage::decodeImage ($image, $image_bits))
 {
@@ -80,7 +80,7 @@ print IMG $image_bits;
 close IMG;
 
 # complex all-in-one function
-if (ExactImage::decodeImageFile ($image, "testsuite/tif/4.2.04.tif"))
+if (ExactImage::decodeImageFile ($image, "testsuite/281-4.2.04.tif"))
   {
     my $image_copy = ExactImage::copyImage ($image);
 

@@ -21,7 +21,7 @@
 #include "eps.hh"
 #include "ps.hh"
 
-int EPSCodec::readImage (std::istream* stream, Image& image, const std::string& decompres)
+int EPSCodec::readImage (std::istream* stream, Image& image, const std::string& decompress)
 {
     return false;
 }

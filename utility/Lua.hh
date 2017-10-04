@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2009-2016 René Rebe, ExactCODE GmbH
+ * Copyright (C) 2009-2017 René Rebe, ExactCODE GmbH
  * Copyright (C) 2008 Valentin Ziegler, ExactCODE GmbH
  *
  * This program is free software; you can redistribute it and/or modify
@@ -177,32 +177,29 @@ namespace LuaWrapper {
   class LuaClassData
   {
   public:
-    LuaClassData(const std::string& name)
-    {
-      handle = name;
+    LuaClassData(const char* name)
+      : handle(name) {
     }
 
-    void insertMetaTablePtr(void* ptr)
-    {
-      metaTablePtrs.push_back(ptr);
-      std::sort(metaTablePtrs.begin(), metaTablePtrs.end());
+    bool isCompatible(lua_State* L, int index) {
+      // modelled after Lua 5.2+ luaL_testudata()
+      if (lua_getmetatable(L, index)) { // does it have a metatable?
+	luaL_getmetatable(L, handle); // get correct metatable 
+	bool ret = lua_rawequal(L, -1, -2); // if not the same userdata with wrong metatable
+	lua_pop(L, 2); // remove both metatables
+	return ret;
+      }
+      return false; // value is not a userdata with a metatable
     }
-
-
-    bool isCompatible(void* ptr)
-    {
-      return std::binary_search(metaTablePtrs.begin(), metaTablePtrs.end(), ptr);
-    }
-
-    std::string handle;
-    std::vector <void*> metaTablePtrs;
+    
+    const char* handle;
   };
 
   template <typename T>
   class LuaClass
   {
   public:
-    LuaClass(const std::string& name)
+    LuaClass(const char* name)
     {
       if (!data) {
 	data = new LuaClassData(name);
@@ -218,19 +215,14 @@ namespace LuaWrapper {
     
     static const char* luahandle()
     {
-      return data->handle.c_str();
+      return data->handle;
     }
   
     static T* getPtr(lua_State* L, int index)
     {
-      void** p = (void**)lua_touserdata(L, index);
+      T** p = getRawPtr(L, index);
       if (p)
-	if (lua_getmetatable(L, index)) {
-	  void* meta = (void*)lua_topointer(L, -1);
-	  lua_pop(L, 1);
-	  if (data->isCompatible(meta))
-	    return (T*)*p;
-	}
+	  return (T*)*p;
       //luaL_typerror(L, index, luahandle());
       return 0;  /* avoid warnings */
     }
@@ -239,12 +231,9 @@ namespace LuaWrapper {
     {
       void** p = (void**)lua_touserdata(L, index);
       if (p)
-	if (lua_getmetatable(L, index)) {
-	  void* meta = (void*)lua_topointer(L, -1);
-	  lua_pop(L, 1);
-	  if (data->isCompatible(meta))
-	    return (T**)p;
-	}
+	if (data->isCompatible(L, index))
+	  return (T**)p;
+      
       //luaL_typerror(L, index, luahandle());
       return 0;  /* avoid warnings */
     }
@@ -306,8 +295,8 @@ namespace LuaWrapper {
 
     LuaTable() // stub ctor, for default initializers etc
     {
-      my_L = 0; // make sure missuse of this constructor in code
-      // be noticed quick ;)
+      // make sure misuse of this constructor in code is noticed quickly
+      my_L = 0; 
       handle = 0;
     }
 
@@ -1022,9 +1011,6 @@ namespace LuaWrapper {
     // create index table
     lua_newtable(L);
     lua_setfield(L, -2, "__index");
-
-    // remember metatable raw pointer for later type checks
-    LuaClass<T>::data->insertMetaTablePtr((void*)lua_topointer(L, -1));
     lua_pop(L, 1);
   }
 
@@ -1049,6 +1035,7 @@ namespace LuaWrapper {
   void AllowDowncast(lua_State* L)
   {
     luaL_getmetatable(L, LuaClass<DERIVED>::luahandle());
+    // NYI: if used allow re-implement with new direct meta comparision
     LuaClass<BASE>::data->insertMetaTablePtr((void*)lua_topointer(L, -1));
     lua_pop(L, 1);
   }

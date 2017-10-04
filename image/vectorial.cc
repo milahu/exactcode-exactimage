@@ -1,6 +1,6 @@
 /*
  * Agg vector rasterization interface
- * Copyright (C) 2007 - 2014 Rene Rebe, ExactCODE GmbH
+ * Copyright (C) 2007 - 2017 Rene Rebe, ExactCODE GmbH
  * Copyright (C) 2007 Susanne Klaus, ExactCODE GmbH
  *
  * based on GSMP/plugins-gtk/GUI-gtk/Pixmap.cc:
@@ -161,7 +161,8 @@ void Path::setLineJoin (line_join_t join)
   line_join = join;
 }
 
-void Path::draw (Image& image, filling_rule_t fill)
+void Path::draw (Image& image, filling_rule_t fill,
+		 agg::trans_affine mtx)
 {
   renderer_exact_image ren_base (image);
   
@@ -173,7 +174,8 @@ void Path::draw (Image& image, filling_rule_t fill)
   scanline sl;
 
   agg::conv_curve<agg::path_storage> smooth (path);
-  
+  agg::conv_transform<agg::conv_curve<agg::path_storage> > smooth_mtx(smooth, mtx);
+    
   if (fill == fill_none)
     {
       agg::line_profile_aa profile;
@@ -183,7 +185,7 @@ void Path::draw (Image& image, filling_rule_t fill)
       
       if (dashes.empty ())
 	{
-	  agg::conv_stroke<agg::conv_curve<agg::path_storage> > stroke (smooth);
+	  agg::conv_stroke<agg::conv_transform<agg::conv_curve<agg::path_storage> > > stroke (smooth_mtx);
 	  
 	  stroke.line_cap (line_cap);
 	  stroke.line_join (line_join);
@@ -193,8 +195,8 @@ void Path::draw (Image& image, filling_rule_t fill)
 	}
       else
 	{
-	  typedef agg::conv_dash<agg::conv_curve<agg::path_storage> > dash_t;
-	  dash_t dash (smooth);
+	  typedef agg::conv_dash<agg::conv_transform<agg::conv_curve<agg::path_storage> > > dash_t;
+	  dash_t dash (smooth_mtx);
 	  dash.dash_start (dashes_start_offset);
 	  for (std::vector<double>::const_iterator i = dashes.begin ();
 	       i != dashes.end ();) {
@@ -218,7 +220,7 @@ void Path::draw (Image& image, filling_rule_t fill)
   else {
     // just cast, we use a toll-free enum bridge
     ras.filling_rule ((agg::filling_rule_e)fill);
-    ras.add_path (smooth);
+    ras.add_path (smooth_mtx);
   }
   
   agg::render_scanlines (ras, sl, ren);

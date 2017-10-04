@@ -7,7 +7,7 @@ sys.path.append('./objdir/api/python')
 import ExactImage
 image = ExactImage.newImage()
 
-if ExactImage.decodeImageFile (image, "testsuite/tif/4.2.04.tif"):
+if ExactImage.decodeImageFile (image, "testsuite/281-4.2.04.tif"):
     print "image decoded all fine."
 else:
     print "something went wrong ..."
@@ -20,7 +20,7 @@ else:
     exit
 
 # advanced use, use in memory locations
-f = open("testsuite/tif/5.1.13.tif")
+f = open("testsuite/281-4.2.04.tif")
 try:
     image_bits = f.read()
 

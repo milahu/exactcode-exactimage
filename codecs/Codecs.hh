@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2006 - 2016 René Rebe, ExactCODE GmbH
+ * Copyright (C) 2006 - 2017 René Rebe, ExactCODE GmbH
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -61,12 +61,12 @@ public:
 
   // NEW API, allowing the use of any STL i/o stream derived source. The index i
   // is the page, image, index number within the file (TIFF, GIF, ICO, etc.)
+  // Negative returns signal the stream pointer was kept for delayed decoding!
   static int Read (std::istream* stream, Image& image,
 		   std::string codec = "", const std::string& decompress = "", int index = 0);
   static bool Write (std::ostream* stream, Image& image,
 		     std::string codec, std::string ext = "",
 		     int quality = 75, const std::string& compress = "");
-
   static ImageCodec* MultiWrite (std::ostream* stream,
 				 std::string codec, std::string ext = "", const std::string& compress = "");
   

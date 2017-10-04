@@ -1,6 +1,6 @@
 /*
+ * Copyright (c) 2008 - 2017 René Rebe <rene@exactcode.de>
  * Copyright (c) 2007 - 2009 Susanne Klaus <susanne@exactcode.de>
- * Copyright (c) 2008 - 2015 René Rebe <rene@exactcode.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -360,7 +360,7 @@ struct PDFXObject : public PDFStream
       "/Subtype /Image\n"
       "/Width " << image.w << " /Height " << image.h << "\n"
       "/ColorSpace " << (image.spp == 1 ? "/DeviceGray" : "/DeviceRGB") << "\n"
-      "/BitsPerComponent " << image.bps << "\n"
+      "/BitsPerComponent " << (unsigned)image.bps << "\n"
       "/Filter " << encoding << "\n";
   }
   
@@ -714,7 +714,7 @@ std::ostream& operator<< (std::ostream& s, PDFTrailer& obj)
 }
 
 
-int PDFCodec::readImage (std::istream* stream, Image& image, const std::string& decompres)
+int PDFCodec::readImage (std::istream* stream, Image& image, const std::string& decompress)
 {
     return false;
 }

@@ -1,6 +1,6 @@
 /*
  * The Plain Old Data encapsulation of pixel, raster data.
- * Copyright (C) 2005 - 2016 René Rebe
+ * Copyright (C) 2005 - 2017 René Rebe
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -20,6 +20,7 @@
 #include <iostream>
 #include <limits> // numeric_limits
 #include <cassert>
+#include <stdexcept>
 
 #define DEPRECATED
 #include "Image.hh"
@@ -59,11 +60,14 @@ void Image::copyMeta (const Image& other)
 
 Image& Image::operator= (const Image& other)
 {
-  uint8_t* d = other.getRawData();
-  copyMeta (other);
-  resize (w, h, rowstride); // allocate
-  if (d && data) {
-    memcpy (data, d, stride() * h);
+  uint8_t* src = other.getRawData();
+  copyMeta(other);
+  resize(w, h, 0); // allocate w/ native stride
+  if (src && data) {
+    const int dststride = stride();
+    const int srcstride = other.stride();
+    for (int y = 0; y < h; ++y)
+      memcpy(data + y * dststride, src + y * srcstride, dststride);
   }
   setRawData();
   
@@ -155,7 +159,7 @@ bool Image::resize (int _w, int _h, unsigned _stride) {
     }
     _size = (size_t)size;
   }
-
+  if (_size == 0) return true; // avoid zero-length re-allocation
   uint8_t* ptr = (uint8_t*)::realloc(data, _size);
   if (ptr) {
     setRawDataWithoutDelete(ptr);
@@ -192,6 +196,28 @@ void Image::realloc () {
   // fall thru, at least try realloc, ...
 #endif
   resize(w, h); // realloc, supposed to shrink
+}
+
+void Image::restride (unsigned newstride) {
+  if (newstride < stridefill())
+    throw std::overflow_error("new stride too small for fill");
+  
+  const unsigned _stridefill = stridefill();
+  const unsigned _stride = stride();
+  if (newstride == _stride) {
+    return;
+  }
+  // reverse or not?
+  int fwd = newstride < _stride ? 1 : -1;
+  if (fwd < 0)
+    resize(w, h, newstride); // allocate more data
+  
+  uint8_t* data = getRawData();
+  for (int y = fwd ? 1 : h - 1; y > 0 && y < h; y += fwd)
+    memmove(data + y * newstride, data + y * _stride, _stridefill);
+  
+  if (fwd > 0)
+    rowstride = newstride; // resize may re-copy everyhting on not so good OSs
 }
 
 void Image::setDecoderID (const std::string& id) {

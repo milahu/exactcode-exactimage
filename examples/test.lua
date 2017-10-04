@@ -13,7 +13,7 @@ image = ExactImage.newImage ()
 
 -- easy use, use on-disc files:
 
-if ExactImage.decodeImageFile (image, "testsuite/tif/4.2.04.tif")
+if ExactImage.decodeImageFile (image, "testsuite/281-4.2.04.tif")
 then
 	print "image decoded all fine."
 else
@@ -30,7 +30,7 @@ else
 end
 
 -- advanced use, use in memory locations
-f = io.open ("testsuite/tif/4.2.04.tif")
+f = io.open ("testsuite/281-4.2.04.tif")
 image_bits = f:read("*all")
 if ExactImage.decodeImage (image, image_bits)
 then
@@ -89,7 +89,7 @@ f:write (image_bits)
 f:close ()
 
 -- complex all-in-one function
-if ExactImage.decodeImageFile (image, "testsuite/tif/4.2.04.tif")
+if ExactImage.decodeImageFile (image, "testsuite/281-4.2.04.tif")
 then
     image_copy = ExactImage.copyImage (image);
 

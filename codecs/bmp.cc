@@ -1,6 +1,6 @@
 /*
  * C++ BMP library.
- * Copyright (C) 2006 - 2016 René Rebe, ExactCODE GmbH Germany
+ * Copyright (C) 2006 - 2017 René Rebe, ExactCODE GmbH Germany
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -236,7 +236,7 @@ static void rearrangePixels(uint8_t* buf, uint32_t width, uint32_t bit_count)
   }
 }
 
-int BMPCodec::readImage (std::istream* stream, Image& image, const std::string& decompres)
+int BMPCodec::readImage (std::istream* stream, Image& image, const std::string& decompress)
 {
   BMPFileHeader file_hdr;
   
@@ -254,7 +254,7 @@ int BMPCodec::readImage (std::istream* stream, Image& image, const std::string& 
   stream->seekg (0, std::ios::end);
   file_hdr.iSize = stream->tellg(); // TODO: minus the header?
 
-  int i = readImageWithoutFileHeader(stream, image, decompres, &file_hdr);
+  int i = readImageWithoutFileHeader(stream, image, decompress, &file_hdr);
   return i;
 }
 

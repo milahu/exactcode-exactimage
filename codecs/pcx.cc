@@ -75,7 +75,7 @@ PCXHeader;
 #endif
 
 int PCXCodec::readImage(std::istream* stream,
-			 Image& image, const std::string& decompres)
+			 Image& image, const std::string& decompress)
 {
   if (stream->peek() != 0x0a)
     return false;

@@ -251,7 +251,6 @@ struct ZlibEncoder {
     z.next_in = 0;
     z.avail_in = 0;
     
-    int ret;
     for (;;) {
       z.next_out = (Bytef*)out;
       z.avail_out = CHUNK;

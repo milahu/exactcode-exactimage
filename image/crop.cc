@@ -1,6 +1,6 @@
 /*
  * Canvas cropping.
- * Copyright (C) 2006 - 2015 René Rebe, ExactCODE
+ * Copyright (C) 2006 - 2017 René Rebe, ExactCODE
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -67,7 +67,7 @@ void crop (Image& image, int x, int y, unsigned int w, unsigned int h)
     colorspace_grayX_to_gray8 (image);
   
   int stride = image.stride();
-  int cut_stride = stride * w / image.w;
+  int cut_stride = image.spp * image.bps * w / 8; // sub-byte avoided above
   
   uint8_t* dst = image.getRawData ();
   uint8_t* src = dst + stride * y + (stride * x / image.w);
@@ -79,6 +79,7 @@ void crop (Image& image, int x, int y, unsigned int w, unsigned int h)
   }
   
   image.setRawData (); // invalidate
+  image.rowstride = 0; // re-set to native stride
   image.w = w;
   image.h = h;
  

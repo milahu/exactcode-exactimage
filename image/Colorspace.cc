@@ -381,24 +381,26 @@ void colorspace_rgb16_to_gray16 (Image& image, const int wR = 30, const int wG =
   image.resize(image.w, image.h); // realloc
 }
 
-void colorspace_rgb8_to_rgb8a (Image& image, uint8_t alpha)
+void colorspace_rgb8_to_rgba8 (Image& image, uint8_t alpha)
 {
-  unsigned stride = image.stride();
-  unsigned newstride = 4 * stride / 3;
-  unsigned width = image.w;
+  const unsigned stride = image.stride();
+  const unsigned newstride = 4 * stride / 3;
+  const unsigned width = image.w;
 
   uint8_t* data = (uint8_t*)realloc(image.getRawData(), newstride * image.h);
   image.setRawDataWithoutDelete(data);
   image.setSamplesPerPixel(4);
   
   // reverse copy with alpha fill inside the buffer
-  for (int y = image.h-1; y >= 0; --y) {
-    uint8_t* it_src = data + y * stride + width * 3 - 1;
-    for (uint8_t* it_dst = data + y * newstride + width * 4 - 1; it_dst > data + y * stride;) {
-      *it_dst-- = alpha;
-      *it_dst-- = *it_src--;
-      *it_dst-- = *it_src--;
-      *it_dst-- = *it_src--;
+  for (int y = image.h - 1; y >= 0; --y) {
+    uint8_t* it_src = data + y * stride + width * 3 - 3;
+    uint8_t* it_dst = data + y * newstride + width * 4 - 4;
+    const uint8_t* it_dst_end = data + y * stride;
+    for (; it_dst >= it_dst_end; it_dst -= 4, it_src -= 3) {
+      it_dst[3] = alpha;
+      it_dst[2] = it_src[2];
+      it_dst[1] = it_src[1];
+      it_dst[0] = it_src[0];
     }
   }
 }
@@ -1101,7 +1103,7 @@ bool colorspace_convert(Image& image, int spp, int bps, uint8_t threshold)
   }
 
   if (image.spp == 3 && spp == 4 && image.bps == 8) { // TODO: might be RGB16
-      colorspace_rgb8_to_rgb8a (image);
+      colorspace_rgb8_to_rgba8 (image);
   }
   
   if (image.spp == 3 && spp == 1) {

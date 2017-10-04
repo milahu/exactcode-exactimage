@@ -45,7 +45,7 @@ void stdstream_flush_data(png_structp png_ptr)
 }
 
 
-int PNGCodec::readImage (std::istream* stream, Image& image, const std::string& decompres)
+int PNGCodec::readImage (std::istream* stream, Image& image, const std::string& decompress)
 {
   { // quick magic check
     char buf [4];
