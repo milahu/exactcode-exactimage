@@ -145,13 +145,12 @@ int TGACodec::readImage(std::istream* stream, Image& image, const std::string& d
     stream->seekg(sizeof(header) + header.IDLength);
   }
 
-  const bool topdown = (header.ImageDescriptor >> 5) & 1;
-  
   // seek to image data
   stream->seekg(sizeof(header) + header.IDLength);
   // TODO: RGB is stored BGR
   
   if (!rle) {
+    const bool topdown = (header.ImageDescriptor >> 5) & 1;
     int beg = topdown ? 0 : image.h - 1, end = topdown ? image.h : -1,
       inc = topdown ? 1 : -1;
     for (int y = beg; y != end; y += inc)

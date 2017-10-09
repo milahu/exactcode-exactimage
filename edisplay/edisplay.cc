@@ -437,6 +437,16 @@ int Viewer::Run (bool opengl)
   if (_root) {
     evas->Render ();
     setRootAtoms (dpy, scr, win);
+
+    XKillClient (dpy, AllTemporary);
+    XSetCloseDownMode (dpy, RetainTemporary);
+    
+    XSetWindowBackgroundPixmap (dpy, root, win/*pixmap*/);
+    XClearWindow(dpy, RootWindow (dpy, scr));
+    
+    XFlush (dpy);
+    XSync (dpy, False);
+    
     quit = true;
   } else {
     XMapWindow (dpy, win);
@@ -697,6 +707,8 @@ int Viewer::Run (bool opengl)
   
   delete evas;
   evas = 0;
+  
+  XCloseDisplay(dpy);
   
   return 0;
 }
