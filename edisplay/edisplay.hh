@@ -85,8 +85,8 @@ private:
   
   // on screen display
   EvasRectangle* evas_osd_rect;
-  EvasText* evas_osd_text1;
-  EvasText* evas_osd_text2;
+  EvasText *evas_osd_text1, *evas_osd_text2,
+    *evas_osd_text1_shadow, *evas_osd_text2_shadow;
   Utility::Timer osd_timer;
   
   float HiDPI;

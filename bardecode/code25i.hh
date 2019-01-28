@@ -1,6 +1,6 @@
 /*
  * Copyright (C) 2007 - 2008 Lars Kuhtz, ExactCODE GmbH Germany.
- * Copyright (C) 2010 René Rebe, ExactCODE GmbH Germany.
+ * Copyright (C) 2010 - 2019 René Rebe, ExactCODE GmbH Germany.
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -96,7 +96,7 @@ namespace BarDecode
 #endif
         module_word_t r1 = 0;
         module_word_t r2 = 0;
-        for (uint i = 0; i < 10; ++i) {
+        for (unsigned i = 0; i < 10; ++i) {
             r1 <<= 1;
             if (bw_l <= b[i].second && b[i].second <= bw_h) r1 += 1;
             else if (! (bn_l <= b[i].second && b[i].second <= bn_h)) {

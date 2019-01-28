@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2014 - 2016 René Rebe
+ * Copyright (C) 2014 - 2018 René Rebe, ExactCODE GmbH Germany.
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -20,6 +20,8 @@
 
 #include <stdint.h>
 #include <istream>
+#include <algorithm>
+#include <cstdio>
 
 namespace Exact {
 
@@ -116,7 +118,12 @@ struct Bitstream {
   uint32_t operator() (uint32_t v, uint8_t bits) {
     for (uint8_t i = 0; i < bits;) {
       if (bit <= 0) {
-	z = stream.get();
+	int _z = stream.get();
+	if (_z == EOF) {
+	  // TODO: maybe throw exception, too?
+	  return _z;
+	}
+	z = _z;
 	bit = 8;
 	//std::cerr << "bitstream: load: " << lsbFirst << " "; debugbits(std::cerr, z, 8) << std::endl;
       }

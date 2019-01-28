@@ -1,6 +1,6 @@
 /*
  * Copyright (C) 2007 - 2008 Lars Kuhtz, ExactCODE GmbH Germany.
- * Copyright (C) 2010 René Rebe, ExactCODE GmbH Germany.
+ * Copyright (C) 2010 - 2019 René Rebe, ExactCODE GmbH Germany.
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -119,49 +119,49 @@ namespace BarDecode
         PUT_IN_TABLE(table,0x94, DELIMITER);
 
         INIT_TABLE(aux,128,no_entry);
-        PUT_IN_TABLE(aux,(uint)'0', 0);
-        PUT_IN_TABLE(aux,(uint)'1', 1);
-        PUT_IN_TABLE(aux,(uint)'2', 2);
-        PUT_IN_TABLE(aux,(uint)'3', 3);
-        PUT_IN_TABLE(aux,(uint)'4', 4);
-        PUT_IN_TABLE(aux,(uint)'5', 5);
-        PUT_IN_TABLE(aux,(uint)'6', 6);
-        PUT_IN_TABLE(aux,(uint)'7', 7);
-        PUT_IN_TABLE(aux,(uint)'8', 8);
-        PUT_IN_TABLE(aux,(uint)'9', 9);
-        PUT_IN_TABLE(aux,(uint)'A', 10);
-        PUT_IN_TABLE(aux,(uint)'B', 11);
-        PUT_IN_TABLE(aux,(uint)'C', 12);
-        PUT_IN_TABLE(aux,(uint)'D', 13);
-        PUT_IN_TABLE(aux,(uint)'E', 14);
-        PUT_IN_TABLE(aux,(uint)'F', 15);
-        PUT_IN_TABLE(aux,(uint)'G', 16);
-        PUT_IN_TABLE(aux,(uint)'H', 17);
-        PUT_IN_TABLE(aux,(uint)'I', 18);
-        PUT_IN_TABLE(aux,(uint)'J', 19);
-        PUT_IN_TABLE(aux,(uint)'K', 20);
-        PUT_IN_TABLE(aux,(uint)'L', 21);
-        PUT_IN_TABLE(aux,(uint)'M', 22);
-        PUT_IN_TABLE(aux,(uint)'N', 23);
-        PUT_IN_TABLE(aux,(uint)'O', 24);
-        PUT_IN_TABLE(aux,(uint)'P', 25);
-        PUT_IN_TABLE(aux,(uint)'Q', 26);
-        PUT_IN_TABLE(aux,(uint)'R', 27);
-        PUT_IN_TABLE(aux,(uint)'S', 28);
-        PUT_IN_TABLE(aux,(uint)'T', 29);
-        PUT_IN_TABLE(aux,(uint)'U', 30);
-        PUT_IN_TABLE(aux,(uint)'V', 31);
-        PUT_IN_TABLE(aux,(uint)'W', 32);
-        PUT_IN_TABLE(aux,(uint)'X', 33);
-        PUT_IN_TABLE(aux,(uint)'Y', 34);
-        PUT_IN_TABLE(aux,(uint)'Z', 35);
-        PUT_IN_TABLE(aux,(uint)'-', 36);
-        PUT_IN_TABLE(aux,(uint)'.', 37);
-        PUT_IN_TABLE(aux,(uint)' ', 38);
-        PUT_IN_TABLE(aux,(uint)'$', 39);
-        PUT_IN_TABLE(aux,(uint)'/', 40);
-        PUT_IN_TABLE(aux,(uint)'+', 41);
-        PUT_IN_TABLE(aux,(uint)'%', 42);
+        PUT_IN_TABLE(aux,(unsigned)'0', 0);
+        PUT_IN_TABLE(aux,(unsigned)'1', 1);
+        PUT_IN_TABLE(aux,(unsigned)'2', 2);
+        PUT_IN_TABLE(aux,(unsigned)'3', 3);
+        PUT_IN_TABLE(aux,(unsigned)'4', 4);
+        PUT_IN_TABLE(aux,(unsigned)'5', 5);
+        PUT_IN_TABLE(aux,(unsigned)'6', 6);
+        PUT_IN_TABLE(aux,(unsigned)'7', 7);
+        PUT_IN_TABLE(aux,(unsigned)'8', 8);
+        PUT_IN_TABLE(aux,(unsigned)'9', 9);
+        PUT_IN_TABLE(aux,(unsigned)'A', 10);
+        PUT_IN_TABLE(aux,(unsigned)'B', 11);
+        PUT_IN_TABLE(aux,(unsigned)'C', 12);
+        PUT_IN_TABLE(aux,(unsigned)'D', 13);
+        PUT_IN_TABLE(aux,(unsigned)'E', 14);
+        PUT_IN_TABLE(aux,(unsigned)'F', 15);
+        PUT_IN_TABLE(aux,(unsigned)'G', 16);
+        PUT_IN_TABLE(aux,(unsigned)'H', 17);
+        PUT_IN_TABLE(aux,(unsigned)'I', 18);
+        PUT_IN_TABLE(aux,(unsigned)'J', 19);
+        PUT_IN_TABLE(aux,(unsigned)'K', 20);
+        PUT_IN_TABLE(aux,(unsigned)'L', 21);
+        PUT_IN_TABLE(aux,(unsigned)'M', 22);
+        PUT_IN_TABLE(aux,(unsigned)'N', 23);
+        PUT_IN_TABLE(aux,(unsigned)'O', 24);
+        PUT_IN_TABLE(aux,(unsigned)'P', 25);
+        PUT_IN_TABLE(aux,(unsigned)'Q', 26);
+        PUT_IN_TABLE(aux,(unsigned)'R', 27);
+        PUT_IN_TABLE(aux,(unsigned)'S', 28);
+        PUT_IN_TABLE(aux,(unsigned)'T', 29);
+        PUT_IN_TABLE(aux,(unsigned)'U', 30);
+        PUT_IN_TABLE(aux,(unsigned)'V', 31);
+        PUT_IN_TABLE(aux,(unsigned)'W', 32);
+        PUT_IN_TABLE(aux,(unsigned)'X', 33);
+        PUT_IN_TABLE(aux,(unsigned)'Y', 34);
+        PUT_IN_TABLE(aux,(unsigned)'Z', 35);
+        PUT_IN_TABLE(aux,(unsigned)'-', 36);
+        PUT_IN_TABLE(aux,(unsigned)'.', 37);
+        PUT_IN_TABLE(aux,(unsigned)' ', 38);
+        PUT_IN_TABLE(aux,(unsigned)'$', 39);
+        PUT_IN_TABLE(aux,(unsigned)'/', 40);
+        PUT_IN_TABLE(aux,(unsigned)'+', 41);
+        PUT_IN_TABLE(aux,(unsigned)'%', 42);
     }
 
     inline module_word_t code39_t::get_key(const bar_vector_t& b) const
@@ -180,7 +180,7 @@ namespace BarDecode
 #endif
         assert(b.size() == 9);
         module_word_t r = 0;
-        for (uint i = 0; i < 9; ++i) {
+        for (unsigned i = 0; i < 9; ++i) {
             r <<= 1;
             if (w_l <= b[i].second && b[i].second <= w_h) r += 1;
             else if (! (n_l <= b[i].second && b[i].second <= n_h)) return 0;

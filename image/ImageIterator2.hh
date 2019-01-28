@@ -22,6 +22,11 @@
 
 #include <algorithm>
 
+template<typename T>
+inline T getL(const T& r, const T& g, const T& b) {
+  return (r * 11 + g * 16 + 5 * b) / 32;
+}
+
 class rgb_iterator
 {
 public:
@@ -138,7 +143,7 @@ public:
     }
     
     void getL (vtype& l) {
-      l = (11 * v[0] + 16 * v[1] + 5 * v[2]) / 32;
+      l = ::getL(v[0], v[1], v[2]);
     }
     
     void setRGB (vtype r, vtype g, vtype b) {
@@ -307,7 +312,7 @@ public:
     }
     
     void getL (vtype& l) {
-      l = (11 * v[0] + 16 * v[1] + 5 * v[2]) / 32;
+      l = ::getL(v[0], v[1], v[2]);
     }
     
     void setRGB (vtype r, vtype g, vtype b) {
@@ -469,7 +474,7 @@ public:
     }
     
     void getL (vtype& l) {
-      l = (11 * v[0] + 16 * v[1] + 5 * v[2]) / 32;
+      l = ::getL(v[0], v[1], v[2]);
     }
     
     void setRGB (vtype r, vtype g, vtype b) {
@@ -639,7 +644,7 @@ public:
     }
     
     void getL (vtype& l) {
-      l = (11 * v[0] + 16 * v[1] + 5 * v[2]) / 32;
+      l = ::getL(v[0], v[1], v[2]);
     }
     
     void setRGB (vtype r, vtype g, vtype b) {
@@ -784,7 +789,7 @@ public:
     }
     
     void setRGB (vtype r, vtype g, vtype b) {
-      v[0] = (11 * r + 16 * g + 5 * b) / 32;
+      v[0] = ::getL(r, g, b);
     }
   };
     
@@ -919,7 +924,7 @@ public:
     }
     
     void setRGB (vtype r, vtype g, vtype b) {
-      v[0] = (11 * r + 16 * g + 5 * b) / 32;
+      v[0] = ::getL(r, g, b);
     }
     
   };

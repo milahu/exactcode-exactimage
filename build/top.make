@@ -4,7 +4,9 @@ ifndef X_ALREADYLOADED
 .PHONY: all
 all::
 
-X_SYSTEM := $(shell uname -s)
+ifndef X_SYSTEM
+  X_SYSTEM := $(shell uname -s)
+endif
 ifndef X_ARCH
   X_ARCH := $(shell uname -m)
 endif

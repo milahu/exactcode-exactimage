@@ -1,6 +1,6 @@
 /*
  * General purpose encoding and decoding.
- * Copyright (C) 2007 - 2016 Rene Rebe, ExactCODE GmbH
+ * Copyright (C) 2007 - 2018 Rene Rebe, ExactCODE GmbH
  * Copyright (c) 2008 Valentin Ziegle, ExactCODE GmbH
  * Copyright (C) 2007 Susanne Klaus, ExactCODE GmbH
  * 
@@ -177,57 +177,61 @@ void DecodeBase64(std::ostream& stream, const T& data, size_t length)
 template <typename T>
 bool DecodeZlib(std::ostream& stream,
 		const T& data, size_t length,
-		const int windowBits = 15)
+		const int windowBits = 15, z_stream* z = 0)
 {
   static const unsigned CHUNK = 16 * 1024;
   static const bool trace = false;
-  z_stream z;
+  int ret;
+  z_stream _z;
   char out[CHUNK];
   
-  /* allocate deflate state */
-  z.zalloc = Z_NULL;
-  z.zfree = Z_NULL;
-  z.opaque = Z_NULL;
-  int ret = inflateInit2(&z, windowBits);
-  if (ret != Z_OK)
-    return false;
+  // allocate deflate state if not supplied
+  if (!z) {
+    z = &_z;
+    z->zalloc = Z_NULL;
+    z->zfree = Z_NULL;
+    z->opaque = Z_NULL;
+    ret = inflateInit2(z, windowBits);
+    if (ret != Z_OK)
+      return false;
+  }
   
-  z.next_in = (Bytef*)&data[0];
-  z.avail_in = length;
+  z->next_in = (Bytef*)&data[0];
+  z->avail_in = length;
   
   // decompress until end of file
-  while (z.avail_in && ret != Z_STREAM_END)
+  while (z->avail_in && ret != Z_STREAM_END)
   {
     if (trace)
-    std::cerr << " @ " << z.next_in - (Bytef*)&data[0]
-	      << " avail in: " << z.avail_in << std::endl;
+    std::cerr << " @ " << z->next_in - (Bytef*)&data[0]
+	      << " avail in: " << z->avail_in << std::endl;
       
     /* run inflate() on input until output buffer is full, finish
        decompression if all of source has been read in */
-    z.next_out = (Bytef*)out;
-    z.avail_out = CHUNK;
-    ret = inflate(&z, Z_SYNC_FLUSH);
+    z->next_out = (Bytef*)out;
+    z->avail_out = CHUNK;
+    ret = inflate(z, Z_SYNC_FLUSH);
     if (trace)
     std::cerr << "  ret: " << ret
-	      << ", avail_out: " << z.avail_out
-	      << ", next_in: " << (void*)z.next_in
-	      << ", next_out: " << (void*)z.next_out
+	      << ", avail_out: " << z->avail_out
+	      << ", next_in: " << (void*)z->next_in
+	      << ", next_out: " << (void*)z->next_out
 	      << std::endl;
     
-    unsigned have = CHUNK - z.avail_out;
+    unsigned have = CHUNK - z->avail_out;
     stream.write(out, have);
     if (!stream) {
-      (void)inflateEnd(&z);
+      if (z == &_z) (void)inflateEnd(z);
       return false;
     }
     if (ret != Z_OK && ret != Z_STREAM_END) {
-      (void)inflateEnd(&z);
+      if (z == &_z) (void)inflateEnd(z);
       return false;
     }
   }
 
   // clean up and return
-  (void)inflateEnd(&z);
+  if (z == &_z) (void)inflateEnd(z);
   return true;
 }
 

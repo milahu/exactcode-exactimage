@@ -1,6 +1,6 @@
 /*
- * The ExactImage library's any to multi-page TIFF converted
- * Copyright (C) 2007 - 2015 René Rebe, ExactCODE GmbH Germany
+ * The ExactImage library's barcode frontend
+ * Copyright (C) 2007 - 2019 René Rebe, ExactCODE GmbH Germany
  * Copyright (C) 2007 Lars Kuhtz, ExactCODE GmbH Germany
  * 
  * This program is free software; you can redistribute it and/or modify
@@ -106,7 +106,7 @@ int main (int argc, char* argv[])
   if (!arglist.Read (argc, argv) || arg_help.Get() == true)
     {
       std::cerr << "ExactImage barcode recognition module, version " VERSION << std::endl
-                << "Copyright (C) 2007 - 2015 René Rebe, ExactCODE GmbH" << std::endl
+                << "Copyright (C) 2007 - 2019 René Rebe, ExactCODE GmbH" << std::endl
                 << "Copyright (C) 2007 Lars Kuhtz, ExactCODE GmbH" << std::endl
                 << "Usage:" << std::endl;
       

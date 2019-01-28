@@ -1,6 +1,6 @@
 /*
  * C++ TGA library.
- * Copyright (C) 2008 - 2017 René Rebe, ExactCODE GmbH Germany
+ * Copyright (C) 2008 - 2018 René Rebe, ExactCODE GmbH Germany
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -64,6 +64,13 @@ typedef struct
   uint8_t ZeroTerminator;
 } __attribute__((packed)) TGAFooter;
 
+// TODO: testing only, use regular iterators, move to Colorspace, share with BMP
+static void colorspace_bgr8_to_rgb8(uint8_t* begin, uint8_t* end, const int bytes = 3)
+{
+  for (uint8_t* it = begin; it < end; it += bytes)
+    std::swap(it[0], it[2]);
+}
+
 
 int TGACodec::readImage(std::istream* stream, Image& image, const std::string& decompress)
 {
@@ -84,13 +91,14 @@ int TGACodec::readImage(std::istream* stream, Image& image, const std::string& d
   
   TGAHeader header;
   if (!stream->read((char*)&header, sizeof(header))) {
-    goto no_tga;
+     stream->seekg(0);
+     return false;
   }
   
   // TODO: differentiate between "maybe be old TGA" and definetly
   //       should be new-style TGA with footer
-
-  switch (header.ImageDepth)
+  int ImageDepth = header.ImageDepth;
+  switch (ImageDepth)
     {
     case 1:
     case 8:
@@ -100,7 +108,8 @@ int TGACodec::readImage(std::istream* stream, Image& image, const std::string& d
       break;
     default:
       if (debug) std::cerr << "TGA: unknown depth" << std::endl;
-      goto no_tga;
+      stream->seekg(0);
+      return false;
     };
 
   // TODO: harden checks for "maybe TGA", ...
@@ -123,19 +132,20 @@ int TGACodec::readImage(std::istream* stream, Image& image, const std::string& d
       
     default:
       if (debug) std::cerr << "TGA: unknown type" << std::endl;
-      goto no_tga;
+      stream->seekg(0);
+      return false;
     }
 
   if (debug)
     std::cerr << "TGA: " << (int)header.IDLength << ", " << (int)header.ImageType
-	      << ", " << (int)header.ImageDepth << ", " << (int)header.ColorMapType
+	      << ", " << ImageDepth << ", " << (int)header.ColorMapType
 	      << ", " << header.ImageWidth << ", " << header.ImageHeight
 	      << ", " << header.ImageDescriptor << std::endl;
   
-  if (header.ImageDepth == 32)
+  if (ImageDepth == 32)
     image.spp = 4;
   
-  image.bps = header.ImageDepth / image.spp;
+  image.bps = ImageDepth / image.spp;
   image.setResolution(0, 0); // TODO
   
   image.resize(header.ImageWidth, header.ImageHeight);
@@ -147,16 +157,20 @@ int TGACodec::readImage(std::istream* stream, Image& image, const std::string& d
 
   // seek to image data
   stream->seekg(sizeof(header) + header.IDLength);
-  // TODO: RGB is stored BGR
   
+  const int bytes = ImageDepth / 8;
   if (!rle) {
     const bool topdown = (header.ImageDescriptor >> 5) & 1;
-    int beg = topdown ? 0 : image.h - 1, end = topdown ? image.h : -1,
+    const int beg = topdown ? 0 : image.h - 1, end = topdown ? image.h : -1,
       inc = topdown ? 1 : -1;
-    for (int y = beg; y != end; y += inc)
-      stream->read((char*)image.getRawData() + y * image.stride(), image.stride());
+    const int stride = image.stride();
+    uint8_t* data = image.getRawData();
+    for (int y = beg; y != end; y += inc) {
+      stream->read((char*)data + y * stride, stride);
+      if (ImageDepth >= 24)
+	colorspace_bgr8_to_rgb8(data + y * stride, data + (y+1) * stride, bytes);
+    }
   } else {
-    const int bytes = header.ImageDepth / 8;
     uint8_t* data = image.getRawData();
     
     // new spec says RLE "should" not overrun scanlines, but old spec did
@@ -171,12 +185,16 @@ int TGACodec::readImage(std::istream* stream, Image& image, const std::string& d
         }
 	if (rle) { // RLE
 	  stream->read((char*)data + i, bytes);
+	  if (ImageDepth >= 24)
+	    colorspace_bgr8_to_rgb8(data + i, data + i + bytes, bytes);
 	  i += bytes;
 	  for (--n; n > 0 && i < image.stride() * image.h; --n)
 	    for (int j = 0; j < bytes; ++j, ++i)
 	      data[i] = data[i - bytes];
 	} else { // RAW
 	  stream->read((char*)data + i, n * bytes);
+	  if (ImageDepth >= 24)
+	    colorspace_bgr8_to_rgb8(data + i, data + i + n * bytes, bytes);
 	  i += n * bytes;
 	}
       }
@@ -184,7 +202,6 @@ int TGACodec::readImage(std::istream* stream, Image& image, const std::string& d
   
   return true;
   
- no_tga:
   stream->seekg(0);
   return false;
 }

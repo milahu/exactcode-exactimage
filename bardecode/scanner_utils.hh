@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2007 - 2008 Lars Kuhtz, ExactCODE GmbH Germany.
+ * Copyright (C) 2010 - 2019 René Rebe, ExactCODE GmbH Germany.
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -69,11 +70,11 @@ namespace BarDecode
         
         // FIXME make use of bound --> implement support in Tokenizer!
         template<class TIT>
-        uint add_bars(TIT& start, TIT end, bar_vector_t& v, uint c, psize_t bound = 0)
+        unsigned add_bars(TIT& start, TIT end, bar_vector_t& v, unsigned c, psize_t bound = 0)
         {
             size_t old_size = v.size();
             v.resize(old_size + c);
-            for (uint i = 0; i < c; ++i) {
+            for (unsigned i = 0; i < c; ++i) {
                 if (start == end) {
                     v.resize(old_size + i);
                     v.psize = v.bpsize + v.wpsize;
@@ -89,12 +90,12 @@ namespace BarDecode
         }
 
         template<class TIT>
-        uint get_bars(TIT& start, TIT end, bar_vector_t& v,uint c, psize_t bound = 0)
+        unsigned get_bars(TIT& start, TIT end, bar_vector_t& v, unsigned c, psize_t bound = 0)
         {
             v.resize(c);
             v.bpsize = 0;
             v.wpsize = 0;
-            for (uint i = 0; i < c; ++i) {
+            for (unsigned i = 0; i < c; ++i) {
                 if (start == end) {
                     v.resize(i);
                     v.psize = v.bpsize + v.wpsize;
@@ -118,10 +119,10 @@ namespace BarDecode
 
         // lookup returns code or failure
 
-        uint modules_count(const bar_vector_t& v, u_t u)
+        unsigned modules_count(const bar_vector_t& v, u_t u)
         {
-            uint result = 0;
-            for (uint i = 0; i < v.size(); ++i) {
+            unsigned result = 0;
+            for (unsigned i = 0; i < v.size(); ++i) {
                 result += lround(v[i].second/u);
             }
             return result;
@@ -139,7 +140,7 @@ namespace BarDecode
             //assert(modules_count(v,u) <= 16);
             usize_t msum = 0;
             module_word_t tmp = 0;
-            for(uint i = 0 ; i < v.size(); ++i) {
+            for(unsigned i = 0; i < v.size(); ++i) {
                 usize_t mc = lround(v[i].second/u); // FIXME check tolerance
                 msum += mc;
                 if ( ! (mc < 5 && mc > 0) ) return 0; // at most 2 bit
@@ -166,7 +167,7 @@ namespace BarDecode
             //assert(modules_count(v,u) <= 16);
             usize_t msum = 0;
             module_word_t tmp = 0;
-            for(int i = (int)v.size()-1 ; i >= 0; --i) {
+            for(int i = (int)v.size()-1; i >= 0; --i) {
                 usize_t mc = lround(v[i].second/u); // FIXME check tolerance
                 msum += mc;
                 if ( ! (mc < 5 && mc > 0) ) return 0; // at most 2 bit
@@ -292,7 +293,7 @@ end:
         bool get_parity(const bar_vector_t& v, u_t u)
         {
             unsigned int tmp = 0;
-            for (uint i = 0; i < v.size(); ++i) {
+            for (unsigned i = 0; i < v.size(); ++i) {
                 if (v[i].first) tmp += lround(v[i].second/u); // FIXME check tolerance
             }
             return 1 & tmp; //  return parity bit

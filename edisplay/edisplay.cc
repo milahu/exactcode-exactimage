@@ -162,10 +162,10 @@ void Viewer::Move (int _x, int _y)
 void Viewer::UpdateOSD (const std::string& str1, const std::string& str2)
 {
   if (_root) return;
-  evas_osd_text1->Text (str1);
-  evas_osd_text2->Text (str2);
-  evas_osd_rect->Resize (std::max(evas_osd_text1->Width(), evas_osd_text2->Width()) + 8*HiDPI,
-			 evas_osd_text1->Height() + evas_osd_text2->Height() + 8*HiDPI);
+  evas_osd_text1->Text(str1);
+  evas_osd_text2->Text(str2);
+  evas_osd_text1_shadow->Text(str1);
+  evas_osd_text2_shadow->Text(str2);
   AlphaOSD (0xFF);
   osd_timer.Reset ();
 }
@@ -174,7 +174,8 @@ void Viewer::AlphaOSD (int a)
 {
   evas_osd_text1->Color (0xFF, 0xFF, 0xFF, a);
   evas_osd_text2->Color (0xFF, 0xFF, 0xFF, a);
-  evas_osd_rect->Color (0x40, 0x40, 0x40, std::max (a-92, 0));
+  evas_osd_text1_shadow->Color (0, 0, 0, a);
+  evas_osd_text2_shadow->Color (0, 0, 0, a);
 }
 
 void Viewer::TickOSD ()
@@ -265,10 +266,7 @@ int Viewer::Run (bool opengl)
 
   int xres = 25.4 * XDisplayWidth(dpy, scr) / XDisplayWidthMM(dpy, scr) + .5;
   int yres = 25.4 * XDisplayHeight(dpy, scr) / XDisplayHeightMM(dpy, scr) + .5;
-  if (xres >= 192 || yres >= 192)
-    HiDPI = 2;
-  else if (xres >= 144 || yres >= 144)
-    HiDPI = 1.5;
+  HiDPI = (int)std::min((2 * xres / 96 + .5) / 2.0, (2 * yres / 96 + .5) / 2.0);
   
   attr.backing_store = NotUseful;
   attr.border_pixel = 0;
@@ -413,17 +411,22 @@ int Viewer::Run (bool opengl)
     evas_osd_text1->Move (4*HiDPI, 4*HiDPI);
     evas_osd_text1->Font ("Vera", 10*HiDPI);
     evas_osd_text1->Show ();
+    evas_osd_text1_shadow = new EvasText (*evas);
+    evas_osd_text1_shadow->Layer (5);
+    evas_osd_text1_shadow->Move (5*HiDPI, 5*HiDPI);
+    evas_osd_text1_shadow->Font ("Vera", 10*HiDPI);
+    evas_osd_text1_shadow->Show ();
     
     evas_osd_text2 = new EvasText (*evas);
     evas_osd_text2->Layer (10);
     evas_osd_text2->Move (4*HiDPI, 8*HiDPI + evas_osd_text1->Height());
     evas_osd_text2->Font ("Vera", 10*HiDPI);
     evas_osd_text2->Show ();
-    
-    evas_osd_rect = new EvasRectangle (*evas);
-    evas_osd_rect->Layer (5);
-    evas_osd_rect->Move (2,2);
-    evas_osd_rect->Show ();
+    evas_osd_text2_shadow = new EvasText (*evas);
+    evas_osd_text2_shadow->Layer (5);
+    evas_osd_text2_shadow->Move (5*HiDPI, 9*HiDPI + evas_osd_text1->Height());
+    evas_osd_text2_shadow->Font ("Vera", 10*HiDPI);
+    evas_osd_text2_shadow->Show ();
     
     AlphaOSD (0);
   }
@@ -702,7 +705,8 @@ int Viewer::Run (bool opengl)
   
   delete evas_osd_text1; evas_osd_text1 = 0;
   delete evas_osd_text2; evas_osd_text2 = 0;
-  delete evas_osd_rect;  evas_osd_rect = 0;
+  delete evas_osd_text1_shadow; evas_osd_text1_shadow = 0;
+  delete evas_osd_text2_shadow; evas_osd_text2_shadow = 0;
   delete evas_bgr_image; evas_bgr_image = 0;
   
   delete evas;

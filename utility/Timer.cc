@@ -7,8 +7,8 @@
  * the ./scripts/Create-CopyPatch script. Do not edit this copyright text!
  * 
  * GSMP: utility/src/Timer.cc
- * General Sound Manipulation Program is Copyright (C) 2000 - 2010
- *   Valentin Ziegler and René Rebe
+ * Copyright (C) 2018 René Rebe, ExactCODE GmbH; Germany.
+ * Copyright (C) 2000 - 2010 Valentin Ziegler and René Rebe
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -96,11 +96,15 @@ uint64_t Utility::TimebaseTimer::Value () const
 {
 #if defined(__i386__) || defined(_MSC_VER)
 #ifdef _MSC_VER
+#if _M_X64
+    return __rdtsc();
+#else
   uint32_t lo, hi;
   __asm rdtsc
   __asm mov lo, eax
   __asm mov hi, edx
   return ((uint64_t)hi << 32) | lo;
+#endif
 #else
   uint64_t x;
   __asm__ __volatile__ (".byte 0x0f, 0x31" : "=A" (x));

@@ -1,6 +1,6 @@
 /*
  * Copyright (C) 2007 - 2008 Lars Kuhtz, ExactCODE GmbH Germany.
- * Copyright (C) 2010 - 2015 René Rebe, ExactCODE GmbH Germany.
+ * Copyright (C) 2010 - 2019 René Rebe, ExactCODE GmbH Germany.
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -150,9 +150,9 @@ namespace BarDecode
 
         // Ok, we found an ean start sequence, let's try to read the code:
 
-        uint bps = 4; // (bars per symbol) a symbol has 4 bars
+        unsigned bps = 4; // (bars per symbol) a symbol has 4 bars
         module_word_t parities = 0;
-        uint symbols_count = 0;
+        unsigned  symbols_count = 0;
         result = 0;
         b.resize(bps);
         bool reverted = false;
@@ -199,7 +199,7 @@ namespace BarDecode
 
         // Decode the second half of the barcode // TODO
         if (symbols_count != 6 && symbols_count != 4) return scanner_result_t();
-        for (uint i = 0; i < symbols_count; ++i) {
+        for (unsigned i = 0; i < symbols_count; ++i) {
 
             if ( get_bars(start,end,b,4) != 4 ) return scanner_result_t();
             module_word_t mw = get_module_word_adjust_u(b,u,7);
