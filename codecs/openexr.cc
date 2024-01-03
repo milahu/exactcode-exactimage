@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2006 - 2008 René Rebe
+ * Copyright (C) 2006 - 2024 René Rebe
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -62,12 +62,12 @@ public:
     return _stream->eof();
   }
     
-  virtual Int64 tellg ()
+  virtual uint64_t tellg ()
   {
     return _stream->tellg ();
   }
   
-  virtual void seekg (Int64 pos)
+  virtual void seekg (uint64_t pos)
   {
     _stream->clear ();
     _stream->seekg (pos);
@@ -103,12 +103,12 @@ public:
       }
   }
     
-  virtual Int64 tellp ()
+  virtual uint64_t tellp ()
   {
     return _stream->tellp ();
   }
   
-  virtual void seekp (Int64 pos)
+  virtual void seekp (uint64_t pos)
   {
     _stream->clear ();
     _stream->seekp (pos);

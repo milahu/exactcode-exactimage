@@ -8,7 +8,7 @@ $($(X_MODULE)_OUTPUT)/CXXFLAGS := -I api $(PHPINCS) -fno-strict-aliasing
 
 $($(X_MODULE)_OUTPUT)/api-php-wrap.cc: $(X_MODULE)/../api.hh $(X_MODULE)/../api-swig.hh
 	$(Q)echo "  SWIG      $(dir $@)"
-	$(Q)swig -php5 -c++ -outdir $(dir $@) -o '$@' $(X_MODULE)/../api-swig.hh
+	$(Q)swig -php -c++ -outdir $(dir $@) -o '$@' $(X_MODULE)/../api-swig.hh
 
 # we have an own install
 _X_BUILD_IMPLICIT := $(_X_BUILD_IMPLICIT)
@@ -21,4 +21,4 @@ all:: $($(X_MODULE)_BINARY)
 install:: $($(X_MODULE)_BINARY)
 	$(Q)echo "INSTALL PHP module $^"
 	$(Q)mkdir -p $(DESTDIR)$(libdir)/php/
-	$(Q)install $^ $(dir $^)/ExactImage.php $(DESTDIR)$(libdir)/php/
+	$(Q)install $^ $(DESTDIR)$(libdir)/php/
