@@ -32,11 +32,11 @@ std::vector<std::vector<unsigned int> > histogram(Image& image, int bins = 256);
 
 void colorspace_rgba8_to_rgb8 (Image& image);
 void colorspace_argb8_to_rgb8 (Image& image);
-void colorspace_cmyk_to_rgb (Image& image);
-
 void colorspace_rgb8_to_gray8 (Image& image, const int bytes = 3,
 			       const int wR = 30, const int wG = 59, const int wB = 11);
 void colorspace_rgb8_to_rgba8 (Image& image, uint8_t alpha=0xff);
+
+void colorspace_rgba16_to_rgb16 (Image& image);
 
 void colorspace_gray8_threshold (Image& image, uint8_t threshold = 127);
 void colorspace_gray8_denoise_neighbours (Image &image, bool gross = false);
@@ -54,6 +54,8 @@ void colorspace_grayX_to_rgb8 (Image& image);
 
 void colorspace_16_to_8 (Image& image);
 void colorspace_8_to_16 (Image& image);
+
+void colorspace_cmyk_to_rgb (Image& image);
 
 // the threshold is used during conversion to b/w formats
 bool colorspace_convert (Image& image, int spp, int bps, uint8_t threshold = 127);

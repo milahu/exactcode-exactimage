@@ -4,8 +4,8 @@ BINARY = ExactImage
 BINARY_EXT = $(X_DYNEXT)
 DEPS = $(image_BINARY) $(bardecode_BINARY) $(codecs_BINARY) $(api_BINARY) $($(X_MODULE)_OUTPUT)/api-ruby-wrap.cc
 
-objdir/api/ruby/CXXFLAGS := -I api $(RUBYINCS)
-objdir/api/ruby/LDFLAGS := $(RUBYINCS)
+$($(X_MODULE)_OUTPUT)/CXXFLAGS := -I api $(RUBYINCS)
+$($(X_MODULE)_OUTPUT)/LDFLAGS := $(RUBYINCS)
 
 $($(X_MODULE)_OUTPUT)/api-ruby-wrap.cc: $(X_MODULE)/../api.hh $(X_MODULE)/../api-swig.hh
 	$(Q)echo "  SWIG      $(dir $@)"

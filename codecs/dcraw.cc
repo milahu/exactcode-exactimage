@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2006 - 2018 René Rebe, ExactCODE GmbH
+ * Copyright (C) 2006 - 2023 René Rebe, ExactCODE GmbH
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -69,7 +69,7 @@ static inline int wrapped_fprintf (std::ostream* stream, const char* fmt, ...)
       va_end(ap);
     // if that worked, print the string
     if (n > -1 && n < size) {
-      stream->write(p, size);
+      stream->write(p, n);
       free(p);
       return n;
     }
@@ -153,6 +153,8 @@ int DCRAWCodec::readImage (std::istream* stream, Image& im, const std::string& d
   
   // dcraw::main()
   
+  ifname = NULL;
+  data_error = 0;
   flip = 0;
   int use_fuji_rotate=1, quality, i;
   
@@ -163,7 +165,7 @@ int DCRAWCodec::readImage (std::istream* stream, Image& im, const std::string& d
   if (use_camera_matrix < 0)
       use_camera_matrix = use_camera_wb;
 
-  // TODO: cleanup on failure
+  // TODO: cleanup on failure - TODO: not thread-safe!
   if (setjmp (failure))
     return false;
 

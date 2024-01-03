@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2008 - 2017 René Rebe, ExactCODE GmbH Germany.
+ * Copyright (C) 2008 - 2023 René Rebe, ExactCODE GmbH Germany.
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -1032,573 +1032,91 @@ public:
   }
 };
 
+// non variadic argument template code was here before r2362
 
-template <template <typename T> class ALGO, class T1>
-void codegen (T1& a1)
+template <template <typename T> class ALGO, class T, class... Args>
+void codegen (T& a1, Args& ... args)
 {
   if (a1.spp == 3) {
     if (a1.bps == 8) {
       ALGO <rgb_iterator> a;
-      a (a1);
+      a(a1, args...);
     } else {
       ALGO <rgb16_iterator> a;
-      a (a1);
+      a(a1, args...);
     }
   }
   else if (a1.spp == 4 && a1.bps == 8) {
     ALGO <rgba_iterator> a;
-    a (a1);
+    a(a1, args...);
   }
   else if (a1.bps == 16) {
     ALGO <gray16_iterator> a;
-    a(a1);
+    a(a1, args...);
   }
   else if (a1.bps == 8) {
     ALGO <gray_iterator> a;
-    a(a1);
+    a(a1, args...);
   }
   else if (a1.bps == 4) {
     ALGO <bit_iterator<4> > a;
-    a (a1);
+    a(a1, args...);
   }
   else if (a1.bps == 2) {
     ALGO <bit_iterator<2> > a;
-    a (a1);
+    a(a1, args...);
   }
   else if (a1.bps == 1) {
     ALGO <bit_iterator<1> > a;
-    a (a1);
+    a(a1, args...);
   }
 }
 
-template <template <typename T> class ALGO, class T1, class T2>
-void codegen (T1& a1, T2& a2)
-{
-  if (a1.spp == 3) {
-    if (a1.bps == 8) {
-      ALGO <rgb_iterator> a;
-      a (a1, a2);
-    } else {
-      ALGO <rgb16_iterator> a;
-      a (a1, a2);
-    }
-  }
-  else if (a1.bps == 16) {
-    ALGO <gray16_iterator> a;
-    a(a1, a2);
-  }
-  else if (a1.bps == 8) {
-    ALGO <gray_iterator> a;
-    a(a1, a2);
-  }
-  else if (a1.bps == 4) {
-    ALGO <bit_iterator<4> > a;
-    a (a1, a2);
-  }
-  else if (a1.bps == 2) {
-    ALGO <bit_iterator<2> > a;
-    a (a1, a2);
-  }
-  else if (a1.bps == 1) {
-    ALGO <bit_iterator<1> > a;
-    a (a1, a2);
-  }
-}
-
-template <template <typename T> class ALGO, class T1, class T2, class T3>
-void codegen (T1& a1, T2& a2, T3& a3)
-{
-  if (a1.spp == 3) {
-    if (a1.bps == 8) {
-      ALGO <rgb_iterator> a;
-      a (a1, a2, a3);
-    } else {
-      ALGO <rgb16_iterator> a;
-      a (a1, a2, a3);
-    }
-  }
-  else if (a1.spp == 4 && a1.bps == 8) {
-    ALGO <rgba_iterator> a;
-    a (a1, a2, a3);
-  }
-  else if (a1.bps == 16) {
-    ALGO <gray16_iterator> a;
-    a(a1, a2, a3);
-  }
-  else if (a1.bps == 8) {
-    ALGO <gray_iterator> a;
-    a(a1, a2, a3);
-  }
-  else if (a1.bps == 4) {
-    ALGO <bit_iterator<4> > a;
-    a (a1, a2, a3);
-  }
-  else if (a1.bps == 2) {
-    ALGO <bit_iterator<2> > a;
-    a (a1, a2, a3);
-  }
-  else if (a1.bps == 1) {
-    ALGO <bit_iterator<1> > a;
-    a (a1, a2, a3);
-  }
-}
-
-template <template <typename T> class ALGO, class T1, class T2, class T3, class T4>
-void codegen (T1& a1, T2& a2, T3& a3, T4& a4)
-{
-  if (a1.spp == 3) {
-    if (a1.bps == 8) {
-      ALGO <rgb_iterator> a;
-      a (a1, a2, a3, a4);
-    } else {
-      ALGO <rgb16_iterator> a;
-      a (a1, a2, a3, a4);
-    }
-  }
-  else if (a1.spp == 4 && a1.bps == 8) {
-    ALGO <rgba_iterator> a;
-    a (a1, a2, a3, a4);
-  }
-  else if (a1.bps == 16) {
-    ALGO <gray16_iterator> a;
-    a(a1, a2, a3, a4);
-  }
-  else if (a1.bps == 8) {
-    ALGO <gray_iterator> a;
-    a(a1, a2, a3, a4);
-  }
-  else if (a1.bps == 4) {
-    ALGO <bit_iterator<4> > a;
-    a (a1, a2, a3, a4);
-  }
-  else if (a1.bps == 2) {
-    ALGO <bit_iterator<2> > a;
-    a (a1, a2, a3, a4);
-  }
-  else if (a1.bps == 1) {
-    ALGO <bit_iterator<1> > a;
-    a (a1, a2, a3, a4);
-  }
-}
-
-template <template <typename T> class ALGO, class T1, class T2, class T3, class T4, class T5>
-void codegen (T1& a1, T2& a2, T3& a3, T4& a4, T5& a5)
-{
-  if (a1.spp == 3) {
-    if (a1.bps == 8) {
-      ALGO <rgb_iterator> a;
-      a (a1, a2, a3, a4, a5);
-    } else {
-      ALGO <rgb16_iterator> a;
-      a (a1, a2, a3, a4, a5);
-    }
-  }
-  else if (a1.spp == 4 && a1.bps == 8) {
-    ALGO <rgba_iterator> a;
-    a (a1, a2, a3, a4, a5);
-  }
-  else if (a1.bps == 16) {
-    ALGO <gray16_iterator> a;
-    a(a1, a2, a3, a4, a5);
-  }
-  else if (a1.bps == 8) {
-    ALGO <gray_iterator> a;
-    a(a1, a2, a3, a4, a5);
-  }
-  else if (a1.bps == 4) {
-    ALGO <bit_iterator<4> > a;
-    a (a1, a2, a3, a4, a5);
-  }
-  else if (a1.bps == 2) {
-    ALGO <bit_iterator<2> > a;
-    a (a1, a2, a3, a4, a5);
-  }
-  else if (a1.bps == 1) {
-    ALGO <bit_iterator<1> > a;
-    a (a1, a2, a3, a4, a5);
-  }
-}
-
-template <template <typename T> class ALGO, class T1, class T2, class T3, class T4, class T5,  class T6>
-void codegen (T1& a1, T2& a2, T3& a3, T4& a4, T5& a5, T6& a6)
-{
-  if (a1.spp == 3) {
-    if (a1.bps == 8) {
-      ALGO <rgb_iterator> a;
-      a (a1, a2, a3, a4, a5, a6);
-    } else {
-      ALGO <rgb16_iterator> a;
-      a (a1, a2, a3, a5, a5, a6);
-    }
-  }
-  else if (a1.spp == 4 && a1.bps == 8) {
-    ALGO <rgba_iterator> a;
-    a (a1, a2, a3, a5, a5, a6);
-  }
-  else if (a1.bps == 16) {
-    ALGO <gray16_iterator> a;
-    a(a1, a2, a3, a4, a5, a6);
-  }
-  else if (a1.bps == 8) {
-    ALGO <gray_iterator> a;
-    a(a1, a2, a3, a4, a5, a6);
-  }
-  else if (a1.bps == 4) {
-    ALGO <bit_iterator<4> > a;
-    a (a1, a2, a3, a4, a5, a6);
-  }
-  else if (a1.bps == 2) {
-    ALGO <bit_iterator<2> > a;
-    a (a1, a2, a3, a4, a5, a6);
-  }
-  else if (a1.bps == 1) {
-    ALGO <bit_iterator<1> > a;
-    a (a1, a2, a3, a4, a5, a6);
-  }
-}
-
-template <template <typename T> class ALGO,
-	  class T1, class T2, class T3, class T4,
-	  class T5, class T6, class T7>
-void codegen (T1& a1, T2& a2, T3& a3, T4& a4,
-	      T5& a5, T6& a6, T7& a7)
-{
-  if (a1.spp == 3) {
-    if (a1.bps == 8) {
-      ALGO <rgb_iterator> a;
-      a (a1, a2, a3, a4, a5, a6, a7);
-    } else {
-      ALGO <rgb16_iterator> a;
-      a (a1, a2, a3, a4, a5, a6, a7);
-    }
-  }
-  else if (a1.spp == 4 && a1.bps == 8) {
-    ALGO <rgba_iterator> a;
-    a (a1, a2, a3, a5, a5, a6, a7);
-  }
-  else if (a1.bps == 16) {
-    ALGO <gray16_iterator> a;
-    a (a1, a2, a3, a4, a5, a6, a7);
-  }
-  else if (a1.bps == 8) {
-    ALGO <gray_iterator> a;
-    a (a1, a2, a3, a4, a5, a6, a7);
-  }
-  else if (a1.bps == 4) {
-    ALGO <bit_iterator<4> > a;
-    a (a1, a2, a3, a4, a5, a6, a7);
-  }
-  else if (a1.bps == 2) {
-    ALGO <bit_iterator<2> > a;
-    a (a1, a2, a3, a4, a5, a6, a7);
-  }
-  else if (a1.bps == 1) {
-    ALGO <bit_iterator<1> > a;
-    a (a1, a2, a3, a4, a5, a6, a7);
-  }
-}
-
-template <template <typename T> class ALGO,
-class T1, class T2, class T3, class T4,
-class T5, class T6, class T7, class T8>
-void codegen (T1& a1, T2& a2, T3& a3, T4& a4,
-	      T5& a5, T6& a6, T7& a7, T8& a8)
-{
-  if (a1.spp == 3) {
-    if (a1.bps == 8) {
-      ALGO <rgb_iterator> a;
-      a (a1, a2, a3, a4, a5, a6, a7, a8);
-    } else {
-      ALGO <rgb16_iterator> a;
-      a (a1, a2, a3, a4, a5, a6, a7, a8);
-    }
-  }
-  else if (a1.spp == 4 && a1.bps == 8) {
-    ALGO <rgba_iterator> a;
-    a (a1, a2, a3, a4, a5, a6, a7, a8);
-  }
-  else if (a1.bps == 16) {
-    ALGO <gray16_iterator> a;
-    a (a1, a2, a3, a4, a5, a6, a7, a8);
-  }
-  else if (a1.bps == 8) {
-    ALGO <gray_iterator> a;
-    a (a1, a2, a3, a4, a5, a6, a7, a8);
-  }
-  else if (a1.bps == 4) {
-    ALGO <bit_iterator<4> > a;
-    a (a1, a2, a3, a4, a5, a6, a7, a8);
-  }
-  else if (a1.bps == 2) {
-    ALGO <bit_iterator<2> > a;
-    a (a1, a2, a3, a4, a5, a6, a7, a8);
-  }
-  else if (a1.bps == 1) {
-    ALGO <bit_iterator<1> > a;
-    a (a1, a2, a3, a4, a5, a6, a7, a8);
-  }
-}
-
-template <template <typename T> class ALGO,
-class T1, class T2, class T3, class T4,
-class T5, class T6, class T7, class T8,
-class T9, class T10>
-void codegen (T1& a1, T2& a2, T3& a3, T4& a4,
-	      T5& a5, T6& a6, T7& a7, T8& a8,
-	      T9& a9, T10& a10)
-{
-  if (a1.spp == 3) {
-    if (a1.bps == 8) {
-      ALGO <rgb_iterator> a;
-      a (a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
-    } else {
-      ALGO <rgb16_iterator> a;
-      a (a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
-    }
-  }
-  else if (a1.spp == 4 && a1.bps == 8) {
-    ALGO <rgba_iterator> a;
-    a (a1, a2, a3, a5, a5, a6, a7, a8, a9, a10);
-  }
-  else if (a1.bps == 16) {
-    ALGO <gray16_iterator> a;
-    a (a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
-  }
-  else if (a1.bps == 8) {
-    ALGO <gray_iterator> a;
-    a (a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
-  }
-  else if (a1.bps == 4) {
-    ALGO <bit_iterator<4> > a;
-    a (a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
-  }
-  else if (a1.bps == 2) {
-    ALGO <bit_iterator<2> > a;
-    a (a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
-  }
-  else if (a1.bps == 1) {
-    ALGO <bit_iterator<1> > a;
-    a (a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
-  }
-}
 
 // with return
 
-template <class T0, template <typename T> class ALGO,
-	  class T1>
-T0 codegen_return (T1& a1)
+template <class T0, template <typename T> class ALGO, class T, class... Args>
+T0 codegen_return (T& a1, Args& ... args)
 {
   if (a1.spp == 3) {
     if (a1.bps == 8) {
       ALGO <rgb_iterator> a;
-      return a (a1);
+      return a(a1, args...);
     } else {
       ALGO <rgb16_iterator> a;
-      return a (a1);
+      return a(a1, args...);
     }
   }
   else if (a1.spp == 4 && a1.bps == 8) {
     ALGO <rgba_iterator> a;
-    return a (a1);
+    return a(a1, args...);
+  }
+  else if (a1.spp == 4 && a1.bps == 16) {
+    ALGO <rgba16_iterator> a;
+    return a(a1, args...);
   }
   else if (a1.bps == 16) {
     ALGO <gray16_iterator> a;
-    return a (a1);
+    return a(a1, args...);
   }
   else if (a1.bps == 8) {
     ALGO <gray_iterator> a;
-    return a (a1);
+    return a(a1, args...);
   }
   else if (a1.bps == 4) {
     ALGO <bit_iterator<4> > a;
-    return a (a1);
+    return a(a1, args...);
   }
   else if (a1.bps == 2) {
     ALGO <bit_iterator<2> > a;
-    return a (a1);
+    return a(a1, args...);
   }
   else if (a1.bps == 1) {
     ALGO <bit_iterator<1> > a;
-    return a (a1);
+    return a(a1, args...);
   }
   
-  // warn unhandled
-  T0 t;
-  return t;
-}
-
-template <class T0, template <typename T> class ALGO,
-	  class T1, class T2>
-T0 codegen_return (T1& a1, T2& a2)
-{
-  if (a1.spp == 3) {
-    if (a1.bps == 8) {
-      ALGO <rgb_iterator> a;
-      return a (a1, a2);
-    } else {
-      ALGO <rgb16_iterator> a;
-      return a (a1, a2);
-    }
-  }
-  else if (a1.spp == 4 && a1.bps == 8) {
-    ALGO <rgba_iterator> a;
-    return a (a1, a2);
-  }
-  else if (a1.bps == 16) {
-    ALGO <gray16_iterator> a;
-    return a (a1, a2);
-  }
-  else if (a1.bps == 8) {
-    ALGO <gray_iterator> a;
-    return a (a1, a2);
-  }
-  else if (a1.bps == 4) {
-    ALGO <bit_iterator<4> > a;
-    return a (a1, a2);
-  }
-  else if (a1.bps == 2) {
-    ALGO <bit_iterator<2> > a;
-    return a (a1, a2);
-  }
-  else if (a1.bps == 1) {
-    ALGO <bit_iterator<1> > a;
-    return a (a1, a2);
-  }
-  
-  // warn unhandled
-  T0 t;
-  return t;
-}
-
-template <class T0, template <typename T> class ALGO,
-	  class T1, class T2, class T3>
-T0 codegen_return (T1& a1, T2& a2, T3& a3)
-{
-  if (a1.spp == 3) {
-    if (a1.bps == 8) {
-      ALGO <rgb_iterator> a;
-      return a (a1, a2, a3);
-    } else {
-      ALGO <rgb16_iterator> a;
-      return a (a1, a2, a3);
-    }
-  }
-  else if (a1.spp == 4 && a1.bps == 8) {
-    ALGO <rgba_iterator> a;
-    return a (a1, a2, a3);
-  }
-  else if (a1.bps == 16) {
-    ALGO <gray16_iterator> a;
-    return a (a1, a2, a3);
-  }
-  else if (a1.bps == 8) {
-    ALGO <gray_iterator> a;
-    return a (a1, a2, a3);
-  }
-  else if (a1.bps == 4) {
-    ALGO <bit_iterator<4> > a;
-    return a (a1, a2, a3);
-  }
-  else if (a1.bps == 2) {
-    ALGO <bit_iterator<2> > a;
-    return a (a1, a2, a3);
-  }
-  else if (a1.bps == 1) {
-    ALGO <bit_iterator<1> > a;
-    return a (a1, a2, a3);
-  }
-  
-  // warn unhandled
-  T0 t;
-  return t;
-}
-
-template <class T0, template <typename T> class ALGO,
-	  class T1, class T2, class T3, class T4,
-	  class T5, class T6, class T7>
-T0 codegen_return (T1& a1, T2& a2, T3& a3, T4& a4,
-		   T5& a5, T6& a6, T7& a7)
-{
-  if (a1.spp == 3) {
-    if (a1.bps == 8) {
-      ALGO <rgb_iterator> a;
-      return a (a1, a2, a3, a4, a5, a6, a7);
-    } else {
-      ALGO <rgb16_iterator> a;
-      return a (a1, a2, a3, a4, a5, a6, a7);
-    }
-  }
-  else if (a1.spp == 4 && a1.bps == 8) {
-    ALGO <rgba_iterator> a;
-    return a (a1, a2, a3, a5, a5, a6, a7);
-  }
-  else if (a1.bps == 16) {
-    ALGO <gray16_iterator> a;
-    return a (a1, a2, a3, a4, a5, a6, a7);
-  }
-  else if (a1.bps == 8) {
-    ALGO <gray_iterator> a;
-    return a (a1, a2, a3, a4, a5, a6, a7);
-  }
-  else if (a1.bps == 4) {
-    ALGO <bit_iterator<4> > a;
-    return a (a1, a2, a3, a4, a5, a6, a7);
-  }
-  else if (a1.bps == 2) {
-    ALGO <bit_iterator<2> > a;
-    return a (a1, a2, a3, a4, a5, a6, a7);
-  }
-  else if (a1.bps == 1) {
-    ALGO <bit_iterator<1> > a;
-    return a (a1, a2, a3, a4, a5, a6, a7);
-  }
-  
-  // warn unhandled
-  T0 t;
-  return t;
-}
-
-template <class T0, template <typename T> class ALGO,
-	  class T1, class T2, class T3, class T4,
-	  class T5, class T6, class T7, class T8>
-T0 codegen_return (T1& a1, T2& a2, T3& a3, T4& a4,
-		   T5& a5, T6& a6, T7& a7, T8& a8)
-{
-  if (a1.spp == 3) {
-    if (a1.bps == 8) {
-      ALGO <rgb_iterator> a;
-      return a (a1, a2, a3, a4, a5, a6, a7, a8);
-    } else {
-      ALGO <rgb16_iterator> a;
-      return a (a1, a2, a3, a4, a5, a6, a7, a8);
-    }
-  }
-  else if (a1.spp == 4 && a1.bps == 8) {
-    ALGO <rgba_iterator> a;
-    return a (a1, a2, a3, a5, a5, a6, a7, a8);
-  }
-  else if (a1.bps == 16) {
-    ALGO <gray16_iterator> a;
-    return a (a1, a2, a3, a4, a5, a6, a7, a8);
-  }
-  else if (a1.bps == 8) {
-    ALGO <gray_iterator> a;
-    return a (a1, a2, a3, a4, a5, a6, a7, a8);
-  }
-  else if (a1.bps == 4) {
-    ALGO <bit_iterator<4> > a;
-    return a (a1, a2, a3, a4, a5, a6, a7, a8);
-  }
-  else if (a1.bps == 2) {
-    ALGO <bit_iterator<2> > a;
-    return a (a1, a2, a3, a4, a5, a6, a7, a8);
-  }
-  else if (a1.bps == 1) {
-    ALGO <bit_iterator<1> > a;
-    return a (a1, a2, a3, a4, a5, a6, a7, a8);
-  }
-  
-  // warn unhandled
+  // TODO: warn unhandled?
   T0 t;
   return t;
 }

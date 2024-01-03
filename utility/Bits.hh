@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2014 - 2018 René Rebe, ExactCODE GmbH Germany.
+ * Copyright (C) 2014 - 2020 René Rebe, ExactCODE GmbH Germany.
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -80,7 +80,7 @@ int popcountf(uint32_t v) {
 }
 
 template<typename T>
-int ms_bit_set (const T& v) {
+static inline int ms_bit_set (const T& v) {
   for (int i = sizeof(v) * 8 - 1; i > 0; --i) {
     if (v & (1L << i))
       return i;
@@ -89,14 +89,14 @@ int ms_bit_set (const T& v) {
 }
 
 template<typename T>
-T rotleft(const T a, unsigned b)
+static inline T rotleft(const T a, unsigned b)
 {
   const unsigned bits = sizeof(T) * 8;
   return (a << b) | (a >> (bits - b));
 }
 
 template<typename T>
-T rotright(const T a, unsigned b)
+static inline T rotright(const T a, unsigned b)
 {
   const unsigned bits = sizeof(T) * 8;
   return (a >> b) | (a << (bits - b));

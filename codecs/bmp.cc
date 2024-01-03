@@ -1,6 +1,6 @@
 /*
  * C++ BMP library.
- * Copyright (C) 2006 - 2017 René Rebe, ExactCODE GmbH Germany
+ * Copyright (C) 2006 - 2023 René Rebe, ExactCODE GmbH Germany
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -534,11 +534,7 @@ int BMPCodec::readImageWithoutFileHeader (std::istream* stream, Image& image, co
       uint8_t* uncomprbuf = image.getRawData();
       memset(uncomprbuf, 0, uncompr_size); // for skipped pixels, ...
       
-#ifdef _MSC_VER
       std::vector<uint8_t> comprbuf(compr_size);
-#else
-      uint8_t comprbuf[compr_size];
-#endif
       stream->seekg(*file_hdr->iOffBits);
       stream->read((char*)&comprbuf[0], compr_size);
       

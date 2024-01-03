@@ -1,6 +1,6 @@
 /*
  * The ExactImage library's displayy compatible command line frontend.
- * Copyright (C) 2006 - 2017 René Rebe, ExactCODE GmbH
+ * Copyright (C) 2006 - 2019 René Rebe, ExactCODE GmbH
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -42,9 +42,9 @@ using namespace Utility;
 #include "Colorspace.hh"
 
 #include "rotate.hh"
-
+#include "scale.hh"
+ 
 #include "edisplay.hh"
-
 #include "Endianess.hh"
 
 using std::cout;
@@ -74,22 +74,32 @@ void Viewer::Zoom (double f)
     evas_image->SmoothScale (true);
     int img_w = evas_image->Width(), img_h = evas_image->Height();
     double sx = evas->OutputWidth(), sy = evas->OutputHeight();
-    // keep aspect
     sx /= img_w;
     sy /= img_h;
-    if (sx >= sy) {
-      img_w = evas->OutputWidth();
-      img_h = sx * img_h;
-    } else {
-      img_w = sy * img_w;
-      img_h = evas->OutputHeight();
+    
+    //std::cerr << img_w << " " << img_h << " " << sx << " " << sy << std::endl;
+    
+    // keep aspect
+    if (sx >= sy) sy = sx;
+    else sx = sy;
+    
+    img_w = sx * img_w;
+    img_h = sy * img_h;
+    
+    // fancy DDT scaling
+    if (false) {
+      ddt_scale(*image, sx, sy);
+      evas_image = ImageToEvas (image, evas_image);
+      evas_image->SmoothScale(false);
     }
+    
     evas_image->Resize (img_w, img_h);
     evas_image->ImageFill(0, 0, img_w, img_h);
     
     // center
-    evas_image->Move((img_w - evas->OutputWidth()) / -2,
-		     (img_h - evas->OutputHeight()) / -2);
+    const int dx = (img_w - evas->OutputWidth()) / -2,
+      dy = (img_h - evas->OutputHeight()) / -2;
+    evas_image->Move(dx, dy);
     return;
   }
   
@@ -406,26 +416,27 @@ int Viewer::Run (bool opengl)
   
   // OSD
   if (!_root) {
+    const int fh = 11;
     evas_osd_text1 = new EvasText (*evas);
     evas_osd_text1->Layer (10);
     evas_osd_text1->Move (4*HiDPI, 4*HiDPI);
-    evas_osd_text1->Font ("Vera", 10*HiDPI);
+    evas_osd_text1->Font ("Vera", fh*HiDPI);
     evas_osd_text1->Show ();
     evas_osd_text1_shadow = new EvasText (*evas);
     evas_osd_text1_shadow->Layer (5);
     evas_osd_text1_shadow->Move (5*HiDPI, 5*HiDPI);
-    evas_osd_text1_shadow->Font ("Vera", 10*HiDPI);
+    evas_osd_text1_shadow->Font ("Vera", fh*HiDPI);
     evas_osd_text1_shadow->Show ();
     
     evas_osd_text2 = new EvasText (*evas);
     evas_osd_text2->Layer (10);
-    evas_osd_text2->Move (4*HiDPI, 8*HiDPI + evas_osd_text1->Height());
-    evas_osd_text2->Font ("Vera", 10*HiDPI);
+    evas_osd_text2->Move (4*HiDPI, fh*HiDPI + evas_osd_text1->Height());
+    evas_osd_text2->Font ("Vera", fh*HiDPI);
     evas_osd_text2->Show ();
     evas_osd_text2_shadow = new EvasText (*evas);
     evas_osd_text2_shadow->Layer (5);
-    evas_osd_text2_shadow->Move (5*HiDPI, 9*HiDPI + evas_osd_text1->Height());
-    evas_osd_text2_shadow->Font ("Vera", 10*HiDPI);
+    evas_osd_text2_shadow->Move (5*HiDPI, (fh+1)*HiDPI + evas_osd_text1->Height());
+    evas_osd_text2_shadow->Font ("Vera", fh*HiDPI);
     evas_osd_text2_shadow->Show ();
     
     AlphaOSD (0);
@@ -724,6 +735,9 @@ bool Viewer::Next ()
     ++it;
     if (it == images.end())
       it = images.begin();
+
+    if (it == ref_it)
+      ++page;
     
     if (Load ())
       return true;
@@ -739,6 +753,10 @@ bool Viewer::Previous ()
     if (it == images.begin())
       it = images.end();
     --it;
+
+    if (it == ref_it)
+      --page;
+
     if (Load ())
       return true;
   }
@@ -753,7 +771,7 @@ bool Viewer::Load ()
   // reset channel filter
   channel = 0;
   
-  if (!ImageCodec::Read(*it, *image)) {
+  if (!ImageCodec::Read(*it, *image, ""/*decompress*/, page)) {
     // TODO: fix to gracefully handle this
     cerr << "Error loading file: " << *it << endl;
     return false;
@@ -920,7 +938,7 @@ int main (int argc, char** argv)
   if (!arglist.Read (argc, argv) || arg_help.Get() == true || arglist.Residuals().empty())
     {
       cerr << "ExactImage viewer - edisplay, version " VERSION << std::endl
-	   << "Copyright (C) 2006 - 2017 René Rebe, ExactCODE GmbH" << std::endl
+	   << "Copyright (C) 2006 - 2020 René Rebe, ExactCODE GmbH" << std::endl
 	   << "Usage:" << endl;
       
       arglist.Usage (cerr);

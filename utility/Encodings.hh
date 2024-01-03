@@ -1,6 +1,6 @@
 /*
  * General purpose encoding and decoding.
- * Copyright (C) 2007 - 2018 Rene Rebe, ExactCODE GmbH
+ * Copyright (C) 2007 - 2023 Rene Rebe, ExactCODE GmbH
  * Copyright (c) 2008 Valentin Ziegle, ExactCODE GmbH
  * Copyright (C) 2007 Susanne Klaus, ExactCODE GmbH
  * 
@@ -406,13 +406,25 @@ static inline std::string utf16toutf8(const wchar_t* str,  int len = -1)
 {
     std::stringstream s;
     if (len >= 0) {
-      while (len > 0) {
-	EncodeUtf8(s, *str++); // TODO: surrogate pairs
-	len -= 2;
+	while (len > 0) {
+	  uint32_t u1 = *str++; len -= 2;
+	  if (u1 >= 0xd800 && u1 < 0xe000) {
+	    uint32_t u2 = len ? len -= 2, *str++ : 0;
+	    // TODO: sanity check
+	    u1 = 0x10000 + (((u1 - 0xd800) << 10) | (u2 - 0xdc00));
+	  }
+	  EncodeUtf8(s, u1);
       }
     } else {
-      while (*str)
-	EncodeUtf8(s, *str++); // TODO: surrogate pairs
+       while (*str) {
+	uint32_t u1 = *str++;
+	if (u1 >= 0xd800 && u1 < 0xe000) {
+	    uint32_t u2 = *str ? *str++ : 0;
+	    // TODO: sanity check
+	    u1 = 0x10000 + (((u1 - 0xd800) << 10) | (u2 - 0xdc00));
+	}
+	EncodeUtf8(s, u1);
+      }
     }
     return s.str();
 }
@@ -422,10 +434,15 @@ static inline std::wstring utf8toutf16(const char* str)
     std::vector<uint32_t> vec = DecodeUtf8(str, strlen(str));
     std::wstring s;
 
-    for (int i = 0; i < vec.size(); ++i)
-    {
-	// TODO: surrogate pairs
-	s.push_back((wchar_t)vec[i]);
+    for (int i = 0; i < vec.size(); ++i) {
+	uint32_t u = vec[i];
+	if (u < 0x10000) {
+	    s.push_back((wchar_t)u);
+	} else {
+	    u -= 0x10000;
+	    s.push_back((wchar_t)(u >> 10) + 0xd800);
+	    s.push_back((wchar_t)(u & 0x3ff) + 0xdc00);
+	}
     }
 
     return s;

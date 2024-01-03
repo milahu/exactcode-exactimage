@@ -1,6 +1,6 @@
 /*
  * The ExactImage library's any to multi-page TIFF converted
- * Copyright (C) 2008 - 2010 René Rebe, ExactCODE GmbH
+ * Copyright (C) 2008 - 2023 René Rebe, ExactCODE GmbH
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -32,7 +32,7 @@ ArgumentList arglist(true); // enable residual gathering
 bool usage(const Argument<bool>& arg)
 {
   std::cerr << "any to multi-page TIFF convert, version " << VERSION << std::endl
-            << "Copyright (C) 2008 - 2015 René Rebe, ExactCODE GmbH" << std::endl
+            << "Copyright (C) 2008 - 2023 René Rebe, ExactCODE GmbH" << std::endl
             << "Usage:" << std::endl;
       
   arglist.Usage(std::cerr);
@@ -80,7 +80,7 @@ int main (int argc, char* argv[])
       {
         int ret = ImageCodec::Read (*file, image, "", i);
 	if (ret == 0) {
-	  std::cerr << "Error reading " << *file << std::endl;
+	  std::cerr << "Error reading: " << *file << std::endl;
 	  ++errors;
 	  break;
         }

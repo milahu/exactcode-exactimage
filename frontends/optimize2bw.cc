@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2005 - 2015 René Rebe, ExactCODE GmbH
+ * Copyright (C) 2005 - 2023 René Rebe, ExactCODE GmbH
  *           (C) 2005, 2006 Archivista GmbH, CH-8042 Zuerich
  * 
  * This program is free software; you can redistribute it and/or modify
@@ -41,7 +41,7 @@ ArgumentList arglist;
 bool usage(const Argument<bool>& arg)
 {
   std::cerr << "ExactImage Color, gray image to bi-level optimizer, version " VERSION << std::endl
-            << "Copyright (C) 2005 - 2015 René Rebe, ExactCODE GmbH" << std::endl
+            << "Copyright (C) 2005 - 2023 René Rebe, ExactCODE GmbH" << std::endl
             << "Usage:" << std::endl;
   
   arglist.Usage (std::cerr);
@@ -110,7 +110,7 @@ int main (int argc, char* argv[])
 	{
 	  int ret = ImageCodec::Read(arg_input.Get(f), image, "", i);
 	  if (!ret) {
-	    std::cerr << "Error reading input file." << std::endl;
+	    std::cerr << "Error reading: " << arg_input.Get(f) << std::endl;
 	    ++errors;
 	    break;
 	  }

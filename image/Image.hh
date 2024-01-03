@@ -1,6 +1,6 @@
 /*
  * The Plain Old Data encapsulation of pixel, raster data.
- * Copyright (C) 2005 - 2017 René Rebe
+ * Copyright (C) 2005 - 2023 René Rebe
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -140,9 +140,9 @@ public:
     GRAY16,
     //    GRAY16A,
     RGB8,
-    RGB8A,
+    RGBA8,
     RGB16,
-    //    RGB16A,
+    RGBA16,
     CMYK8,
     //    CMYK16,
     YUV8,
@@ -168,6 +168,12 @@ public:
       uint16_t g;
       uint16_t b;
     } rgb16;
+    struct {
+      uint16_t r;
+      uint16_t g;
+      uint16_t b;
+      uint16_t a;
+    } rgba16;
     struct {
       uint8_t c;
       uint8_t m;
@@ -259,8 +265,9 @@ public:
     case 8:  return GRAY8;
     case 16: return GRAY16;
     case 24: return RGB8;
-    case 32: return RGB8A;
+    case 32: return RGBA8;
     case 48: return RGB16;
+    case 64: return RGBA16;
     default:
       WARN_UNHANDLED;
       return (Image::type_t)0;

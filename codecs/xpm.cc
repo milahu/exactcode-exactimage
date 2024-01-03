@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2007 - 2015 René Rebe, ExactCODE GmbH
+ * Copyright (C) 2007 - 2023 René Rebe, ExactCODE GmbH
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -136,7 +136,7 @@ int XPMCodec::readImage (std::istream* stream, Image& image, const std::string& 
       *stream >> type;
       // Type: c -> colour, m -> monochrome, g -> grayscale, and s -> symbolic
       if (type != "c") {
-	std::cerr << "XPM color type: " << type << " not yet implemented." << std::endl;
+	std::cerr << "XPM color type: '" << type << "' not yet implemented." << std::endl;
 	return false;
       }
       

@@ -1,6 +1,6 @@
 /*
  * Copyright (C) 2007 - 2008 Lars Kuhtz, ExactCODE GmbH Germany.
- * Copyright (C) 2010 - 2019 René Rebe, ExactCODE GmbH Germany.
+ * Copyright (C) 2010 - 2022 René Rebe, ExactCODE GmbH Germany.
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -31,11 +31,11 @@ namespace BarDecode
         static const int END_SEQUENCE = 0xD;
         static const char no_entry = 0;
 
-        static const double n_lq = 15;
-        static const double n_hq = 5.3;
-        static const double w_lq = 5.2;
-        static const double w_hq = 1.5;
-        static const double tol = 0.2;
+        constexpr static const double n_lq = 15;
+        constexpr static const double n_hq = 5.3;
+        constexpr static const double w_lq = 5.2;
+        constexpr static const double w_hq = 1.5;
+        constexpr static const double tol = 0.2;
 
         static const usize_t min_quiet_usize = 5;
         //static const usize_t min_quiet_usize = 10;

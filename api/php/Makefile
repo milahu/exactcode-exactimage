@@ -4,7 +4,7 @@ BINARY = ExactImage
 BINARY_EXT = $(X_DYNEXT)
 DEPS = $(image_BINARY) $(bardecode_BINARY) $(codecs_BINARY) $(api_BINARY) $($(X_MODULE)_OUTPUT)/api-php-wrap.cc
 
-objdir/api/php/CXXFLAGS := -I api $(PHPINCS) -fno-strict-aliasing
+$($(X_MODULE)_OUTPUT)/CXXFLAGS := -I api $(PHPINCS) -fno-strict-aliasing
 
 $($(X_MODULE)_OUTPUT)/api-php-wrap.cc: $(X_MODULE)/../api.hh $(X_MODULE)/../api-swig.hh
 	$(Q)echo "  SWIG      $(dir $@)"

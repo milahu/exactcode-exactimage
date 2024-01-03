@@ -1,6 +1,6 @@
 include config.make
 
-X_OUTARCH := ./objdir
+X_OUTARCH := objdir
 
 X_BUILD_IMPLICIT=0
 include utility/Makefile
@@ -80,7 +80,7 @@ ifeq "$(WITHPYTHON)" "1"
 include api/python/Makefile
 endif
 ifeq "$(WITHRUBY)" "1"
-#include api/ruby/Makefile
+include api/ruby/Makefile
 endif
 
 endif

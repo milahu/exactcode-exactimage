@@ -1,6 +1,6 @@
 /*
  * Copyright (C) 2007 - 2008 Lars Kuhtz, ExactCODE GmbH Germany.
- * Copyright (C) 2009 - 2010 René Rebe, ExactCODE GmbH Germany.
+ * Copyright (C) 2009 - 2019 René Rebe, ExactCODE GmbH Germany.
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -33,7 +33,7 @@ namespace BarDecode
 {
 
     // Shall we include absolut position?
-    typedef std::pair<bool,uint> token_t; // (color,length in pixels)
+    typedef std::pair<bool, unsigned> token_t; // (color,length in pixels)
     typedef bool module_t;
     typedef double unit_t;
 

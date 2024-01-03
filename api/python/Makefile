@@ -4,7 +4,7 @@ BINARY = _ExactImage
 BINARY_EXT = $(X_DYNEXT)
 DEPS = $(image_BINARY) $(bardecode_BINARY) $(codecs_BINARY) $(api_BINARY) $($(X_MODULE)_OUTPUT)/api-python-wrap.cc
 
-objdir/api/python/CXXFLAGS := -I api $(PYTHONINCS)
+$($(X_MODULE)_OUTPUT)/CXXFLAGS := -I api $(PYTHONINCS)
 
 $($(X_MODULE)_OUTPUT)/api-python-wrap.cc: $(X_MODULE)/../api.hh $(X_MODULE)/../api-swig.hh
 	$(Q)echo "  SWIG      $(dir $@)"

@@ -9,6 +9,8 @@ CPPFLAGS += $(BARDECODEINCS)
 LDFLAGS += $(BARDECODELIBS)
 endif
 
+$(X_MODULE)/api.cc/CXXFLAGS := -fpermissive
+
 # we have an own install
 _X_BUILD_IMPLICIT := $(_X_BUILD_IMPLICIT)
 X_BUILD_IMPLICIT := 0

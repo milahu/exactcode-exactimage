@@ -1,6 +1,6 @@
 /*
  * The Plain Old Data encapsulation of pixel, raster data.
- * Copyright (C) 2005 - 2016 René Rebe
+ * Copyright (C) 2005 - 2023 René Rebe
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -69,8 +69,9 @@
       case GRAY16:
 	value.gray = 0;
 	break;
-      case RGB8A:
-	value.rgba.a=0;
+      case RGBA8:
+      case RGBA16:
+	value.rgba.a = 0;
       case RGB8:
       case RGB16:
 	value.rgb.r = value.rgb.g = value.rgb.b = 0;
@@ -115,11 +116,14 @@
       case YUV8:
 	tmp.ptr = (value_t*) (image->data + stride * y + x * 3);
 	break;
-      case RGB8A:
+      case RGBA8:
 	tmp.ptr = (value_t*) (image->data + stride * y + x * 4);
 	break;
       case RGB16:
 	tmp.ptr = (value_t*) (image->data + stride * y + x * 6);
+	break;
+      case RGBA16:
+	tmp.ptr = (value_t*) (image->data + stride * y + x * 8);
 	break;
       case CMYK8:
 	tmp.ptr = (value_t*) (image->data + stride * y + x * 4);
@@ -152,7 +156,7 @@
 	value.rgb.g = ptr->rgb.g;
 	value.rgb.b = ptr->rgb.b;
 	break;
-      case RGB8A:
+      case RGBA8:
 	value.rgba.r = ptr->rgba.r;
 	value.rgba.g = ptr->rgba.g;
 	value.rgba.b = ptr->rgba.b;
@@ -162,6 +166,12 @@
 	value.rgb.r = ptr->rgb16.r;
 	value.rgb.g = ptr->rgb16.g;
 	value.rgb.b = ptr->rgb16.b;
+	break;
+      case RGBA16:
+	value.rgba.r = ptr->rgba16.r;
+	value.rgba.g = ptr->rgba16.g;
+	value.rgba.b = ptr->rgba16.b;
+	value.rgba.a = ptr->rgba16.a;
 	break;
       case CMYK8:
 	value.cmyk.c = ptr->cmyk.c;
@@ -195,7 +205,8 @@
 	value.rgb.g += other.value.rgb.g;
 	value.rgb.b += other.value.rgb.b;
 	break;
-      case RGB8A:
+      case RGBA8:
+      case RGBA16:
 	value.rgba.r += other.value.rgba.r;
 	value.rgba.g += other.value.rgba.g;
 	value.rgba.b += other.value.rgba.b;
@@ -239,7 +250,8 @@
 	tmp.value.rgb.g += v;
 	tmp.value.rgb.b += v;
 	break;
-      case RGB8A:
+      case RGBA8:
+      case RGBA16:
 	tmp.value.rgba.r += v;
 	tmp.value.rgba.g += v;
 	tmp.value.rgba.b += v;
@@ -277,7 +289,8 @@
 	value.rgb.g -= other.value.rgb.g;
 	value.rgb.b -= other.value.rgb.b;
 	break;
-      case RGB8A:
+      case RGBA8:
+      case RGBA16:
 	value.rgba.r -= other.value.rgba.r;
 	value.rgba.g -= other.value.rgba.g;
 	value.rgba.b -= other.value.rgba.b;
@@ -320,7 +333,8 @@
 	value.rgb.g *= v;
 	value.rgb.b *= v;
 	break;
-      case RGB8A:
+      case RGBA8:
+      case RGBA16:
 	value.rgba.r *= v;
 	value.rgba.g *= v;
 	value.rgba.b *= v;
@@ -363,7 +377,8 @@
 	value.rgb.g /= v;
 	value.rgb.b /= v;
 	break;
-      case RGB8A:
+      case RGBA8:
+      case RGBA16:
 	value.rgba.r /= v;
 	value.rgba.g /= v;
 	value.rgba.b /= v;
@@ -386,7 +401,7 @@
       return *this;
     }
 
-    inline iterator& operator/ (const int v) const {
+    inline iterator operator/ (const int v) const {
       iterator tmp = *this;
       return tmp /= v;
     }
@@ -409,7 +424,7 @@
 	if (value.rgb.b > 0xff)
 	  value.rgb.b = 0xff;
 	break;
-      case RGB8A:
+      case RGBA8:
 	if (value.rgba.r > 0xff)
 	  value.rgba.r = 0xff;
 	if (value.rgba.g > 0xff)
@@ -426,6 +441,16 @@
 	  value.rgb.g = 0xffff;
 	if (value.rgb.b > 0xffff)
 	  value.rgb.b = 0xffff;
+	break;
+      case RGBA16:
+	if (value.rgba.r > 0xffff)
+	  value.rgba.r = 0xffff;
+	if (value.rgba.g > 0xffff)
+	  value.rgb.g = 0xffff;
+	if (value.rgba.b > 0xffff)
+	  value.rgba.b = 0xffff;
+	if (value.rgba.a > 0xffff)
+	  value.rgba.a = 0xffff;
 	break;
       default:
 	WARN_UNHANDLED;
@@ -471,10 +496,12 @@
       case RGB8:
       case YUV8:
 	ptr = (value_t*) ((uint8_t*) ptr + 3); break;
-     case RGB8A:
+      case RGBA8:
 	ptr = (value_t*) ((uint8_t*) ptr + 4); break;
       case RGB16:
 	ptr = (value_t*) ((uint8_t*) ptr + 6); break;
+      case RGBA16:
+	ptr = (value_t*) ((uint8_t*) ptr + 8); break;
       case CMYK8:
 	ptr = (value_t*) ((uint8_t*) ptr + 4); break;
       default:
@@ -552,7 +579,7 @@
             ptr = (value_t*) ((uint8_t*) ptr + stride);
         }
 	break;
-      case RGB8A:
+      case RGBA8:
         if ( (uint8_t*) ptr + stride >= (uint8_t*) end_ptr() ) {
             if ( (uint8_t*) ptr + 4 >= (uint8_t*) end_ptr() ) ptr = end_ptr();
             else ptr = (value_t*) ( (uint8_t*) image->data + (stride - ((uint8_t*) end_ptr() - (uint8_t*) ptr)) + 4);
@@ -564,6 +591,14 @@
         if ( (uint8_t*) ptr + stride >= (uint8_t*) end_ptr() ) {
             if ( (uint8_t*) ptr + 6 >= (uint8_t*) end_ptr() ) ptr = end_ptr();
             else ptr = (value_t*) ( (uint8_t*) image->data + (stride - ((uint8_t*) end_ptr() - (uint8_t*) ptr)) + 6);
+        } else {
+            ptr = (value_t*) ((uint8_t*) ptr + stride);
+        }
+	break;
+      case RGBA16:
+        if ( (uint8_t*) ptr + stride >= (uint8_t*) end_ptr() ) {
+            if ( (uint8_t*) ptr + 8 >= (uint8_t*) end_ptr() ) ptr = end_ptr();
+            else ptr = (value_t*) ( (uint8_t*) image->data + (stride - ((uint8_t*) end_ptr() - (uint8_t*) ptr)) + 8);
         } else {
             ptr = (value_t*) ((uint8_t*) ptr + stride);
         }
@@ -612,10 +647,12 @@
       case RGB8:
       case YUV8:
 	ptr = (value_t*) ((uint8_t*) ptr - 3); break;
-      case RGB8A:
+      case RGBA8:
 	ptr = (value_t*) ((uint8_t*) ptr - 4); break;
       case RGB16:
 	ptr = (value_t*) ((uint8_t*) ptr - 6); break;
+      case RGBA16:
+	ptr = (value_t*) ((uint8_t*) ptr - 8); break;
       case CMYK8:
 	ptr = (value_t*) ((uint8_t*) ptr - 4); break;
       default:
@@ -634,7 +671,8 @@
       case GRAY8:
       case GRAY16:
 	return value.gray;
-      case RGB8A: // Todo: check that
+      case RGBA8: // Todo: check that
+      case RGBA16: // Todo: check that
 	return (uint16_t) (.21267 * value.rgba.r +
 			   .71516 * value.rgba.g +
 			   .07217 * value.rgba.b);
@@ -670,7 +708,8 @@
 	*g = value.rgb.g;
 	*b = value.rgb.b;
 	break;
-      case RGB8A:
+      case RGBA8:
+      case RGBA16:
 	*r = value.rgba.r;
 	*g = value.rgba.g;
 	*b = value.rgba.b;
@@ -696,7 +735,7 @@
 	g = (double)value.rgb.g / 0xff;
 	b = (double)value.rgb.b / 0xff;
 	break;
-      case RGB8A:
+      case RGBA8:
 	r = (double)value.rgba.r / 0xff;
 	g = (double)value.rgba.g / 0xff;
 	b = (double)value.rgba.b / 0xff;
@@ -705,6 +744,11 @@
 	r = (double)value.rgb.r / 0xffff;
 	g = (double)value.rgb.g / 0xffff;
 	b = (double)value.rgb.b / 0xffff;
+	break;
+      case RGBA16:
+	r = (double)value.rgba.r / 0xffff;
+	g = (double)value.rgba.g / 0xffff;
+	b = (double)value.rgba.b / 0xffff;
 	break;
       default:
 	WARN_UNHANDLED;
@@ -719,13 +763,14 @@
       switch (type) {
       case GRAY16:
       case RGB16:
-	*a=0xffff;
+	*a = 0xffff;
 	break;
-      case RGB8A:
-	*a=value.rgba.a;
+      case RGBA8:
+      case RGBA16:
+	*a = value.rgba.a;
 	break;
       default:
-	*a=0xff;
+	*a = 0xff;
       }
     }
 
@@ -733,7 +778,7 @@
     inline void getRGBA(double& r, double& g, double& b, double& a) const
     {
       getRGB(r,g,b);
-      a=(type==RGB8A)? ((double)value.rgba.a / 0xff): 1.0;
+      a = (type == RGBA8 || type == RGBA16) ? ((double)value.rgba.a / 0xff) : 1.0;
     }
  
     inline void setL (uint16_t L)
@@ -750,7 +795,8 @@
       case RGB16:
 	value.rgb.r = value.rgb.g = value.rgb.b = L;
 	break;
-      case RGB8A: // Todo: check that
+      case RGBA8: // Todo: check that
+      case RGBA16: // Todo: check that
 	value.rgba.r = value.rgba.g = value.rgba.b = L;
 	break;
       case CMYK8:
@@ -782,7 +828,8 @@
 	value.rgb.g = g;
 	value.rgb.b = b;
 	break;
-      case RGB8A: // Todo: check that
+      case RGBA8: // Todo: check that
+      case RGBA16: // Todo: check that
 	value.rgba.r = r;
 	value.rgba.g = g;
 	value.rgba.b = b;
@@ -810,7 +857,7 @@
 	value.rgb.g = (int) (g * 0xff);
 	value.rgb.b = (int) (b * 0xff);
 	break;
-      case RGB8A: // Todo: check that
+      case RGBA8: // Todo: check that
 	value.rgba.r = (int) (r * 0xff);
 	value.rgba.g = (int) (g * 0xff);
 	value.rgba.b = (int) (b * 0xff);
@@ -820,6 +867,11 @@
 	value.rgb.g = (int) (g * 0xffff);
 	value.rgb.b = (int) (b * 0xffff);
 	break;
+      case RGBA16: // Todo: check that
+	value.rgba.r = (int) (r * 0xffff);
+	value.rgba.g = (int) (g * 0xffff);
+	value.rgba.b = (int) (b * 0xffff);
+	break;
       default:
 	WARN_UNHANDLED;
       }
@@ -828,17 +880,19 @@
     // set RGBA
     inline void setRGBA(uint16_t r, uint16_t g, uint16_t b, uint16_t a)
     {
-      setRGB(r,g,b);
-      if (type==RGB8A)
-	value.rgba.a=a;
+      setRGB(r, g, b);
+      if (type == RGBA8)
+	value.rgba.a = a;
     }
 
     // set RGBA
     inline void setRGBA(double r, double g, double b, double a)
     {
       setRGB(r,g,b);
-      if (type==RGB8A)
-	value.rgba.a=(int) (a * 0xff);
+      if (type == RGBA8)
+	value.rgba.a = (int)(a * 0xff);
+      else if (type == RGBA16)
+	value.rgba.a = (int)(a * 0xffff);
     }
 
     inline void set (const iterator& other) {
@@ -863,7 +917,7 @@
 	ptr->rgb.g = other.value.rgb.g;
 	ptr->rgb.b = other.value.rgb.b;
 	break;
-      case RGB8A:
+      case RGBA8:
 	ptr->rgba.r = other.value.rgba.r;
 	ptr->rgba.g = other.value.rgba.g;
 	ptr->rgba.b = other.value.rgba.b;
@@ -873,6 +927,12 @@
 	ptr->rgb16.r = other.value.rgb.r;
 	ptr->rgb16.g = other.value.rgb.g;
 	ptr->rgb16.b = other.value.rgb.b;
+	break;
+      case RGBA16:
+	ptr->rgba16.r = other.value.rgba.r;
+	ptr->rgba16.g = other.value.rgba.g;
+	ptr->rgba16.b = other.value.rgba.b;
+	ptr->rgba16.a = other.value.rgba.a;
 	break;
       case CMYK8:
 	ptr->cmyk.c = other.value.cmyk.c;

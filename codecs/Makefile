@@ -6,6 +6,18 @@ else
 NOT_SRCS += jpeg.cc transupp.c
 endif
 
+ifeq "$(WITHLIBJXL)" "1"
+LDFLAGS += $(LIBJXLLIBS) -ljxl_threads
+else
+NOT_SRCS += jpegxl.cc
+endif
+
+ifeq "$(WITHLIBHEIF)" "1"
+LDFLAGS += $(LIBHEIFIBS) -lheif
+else
+NOT_SRCS += heif.cc
+endif
+
 ifeq "$(WITHLIBTIFF)" "1"
 LDFLAGS += -ltiff # -ltiffxx
 else

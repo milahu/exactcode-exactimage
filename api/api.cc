@@ -1,6 +1,6 @@
 /*
  * The ExactImage stable external API for use with SWIG.
- * Copyright (C) 2006 - 2009 René Rebe, ExactCODE GmbH
+ * Copyright (C) 2006 - 2023 René Rebe, ExactCODE GmbH
  * Copyright (C) 2006 - 2008 Archivista GmbH
  * 
  * This program is free software; you can redistribute it and/or modify
@@ -55,7 +55,7 @@ struct it_color_init
 {
   it_color_init (Image::iterator& it, double r, double g, double b, double a)
   {
-     it.type = Image::RGB8A;
+     it.type = Image::RGBA8;
      it.setRGBA(r, g, b, a);
   }
 };

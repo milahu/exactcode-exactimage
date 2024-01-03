@@ -34,7 +34,7 @@ class Viewer {
 public:
   
   Viewer(const std::vector<std::string>& _images)
-    : images(_images), evas_data(0), zoom(100), evas_image(0) {
+    : images(_images), evas_data(0), zoom(100), evas_image(0), page(0) {
     it = images.begin();
     image = new Image;
   }
@@ -92,6 +92,7 @@ private:
   float HiDPI;
   int zoom;
   int channel;
+  int page;
   
   // X11 stuff
   Display* dpy;

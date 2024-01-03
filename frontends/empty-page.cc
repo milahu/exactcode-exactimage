@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2005 - 2015 René Rebe, ExactCODE GmbH
+ * Copyright (C) 2005 - 2023 René Rebe, ExactCODE GmbH
  *           (C) 2005 Archivista GmbH, CH-8042 Zuerich
  * 
  * This program is free software; you can redistribute it and/or modify
@@ -33,7 +33,7 @@ ArgumentList arglist;
 bool usage(const Argument<bool>& arg)
 {
   std::cerr << "ExactImage Empty page detector, version " VERSION << std::endl
-            << "Copyright (C) 2005 - 2015 René Rebe, ExactCODE GmbH" << std::endl
+            << "Copyright (C) 2005 - 2023 René Rebe, ExactCODE GmbH" << std::endl
             << "Usage:" << std::endl;
   
   arglist.Usage(std::cerr);
@@ -74,7 +74,7 @@ int main (int argc, char* argv[])
   
   Image image;
   if (!ImageCodec::Read (arg_input.Get(), image)) {
-    std::cerr << "Error reading input file." << std::endl;
+    std::cerr << "Error reading: " << arg_input.Get() << std::endl;
     return 1;
   }
   

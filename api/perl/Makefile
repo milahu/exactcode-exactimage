@@ -4,7 +4,7 @@ BINARY = ExactImage
 BINARY_EXT = $(X_DYNEXT)
 DEPS = $(image_BINARY) $(bardecode_BINARY) $(codecs_BINARY) $(api_BINARY) $($(X_MODULE)_OUTPUT)/api-perl-wrap.cc
 
-objdir/api/perl/CXXFLAGS := -I api $(PERLINCS)
+$($(X_MODULE)_OUTPUT)/CXXFLAGS := -I api $(PERLINCS)
 
 $($(X_MODULE)_OUTPUT)/api-perl-wrap.cc: $(X_MODULE)/../api.hh $(X_MODULE)/../api-swig.hh
 	$(Q)echo "  SWIG      $(dir $@)"

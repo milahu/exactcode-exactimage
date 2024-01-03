@@ -15,4 +15,7 @@ DEPS = $(image_BINARY) $(codecs_BINARY) $(bardecode_BINARY) $(X_OUTARCH)/utility
 CPPFLAGS += -I utility
 #LDFLAGS += -lGL -lGLU -lglut -L/usr/X11/lib64
 
+$(X_MODULE)/bardecode.cc/CXXFLAGS := -fpermissive
+$(X_MODULE)/econvert.cc/CXXFLAGS := -fpermissive
+
 include build/bottom.make
